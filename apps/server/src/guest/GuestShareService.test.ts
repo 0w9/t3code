@@ -6,6 +6,7 @@ import {
   CommandId,
   EventId,
   GUEST_SHARE_TTL_MS,
+  type GuestShareAccess,
   type GuestStreamEvent,
   MessageId,
   type OrchestrationV2ThreadHistoryPage,
@@ -156,7 +157,7 @@ const layerTest = makeLayerTest();
 
 const threadId = ThreadId.make("thread:guest-share-service");
 
-const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
+const shareThreadFor = Effect.fn(function* (threadId: ThreadId, access?: GuestShareAccess) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   yield* orchestrator.dispatch({
     type: "thread.create",
@@ -173,7 +174,10 @@ const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
     creationSource: "web",
   });
   const guestShares = yield* GuestShareService.GuestShareService;
-  const { url } = yield* guestShares.create({ threadId });
+  const { url } = yield* guestShares.create({
+    threadId,
+    ...(access === undefined ? {} : { access }),
+  });
   assert.isTrue(url.startsWith("https://env.t3.test/guest#"));
   const credential = url.slice(url.indexOf("#") + 1);
   return { orchestrator, guestShares, credential };
@@ -1528,4 +1532,24 @@ it.effect(
         "unavailable",
       );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("refuses submissions on a view-only link without storing messages", () =>
+  Effect.gen(function* () {
+    const { orchestrator, guestShares, credential } = yield* shareThreadFor(threadId, "view");
+    const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });
+    const { thread: before } = yield* orchestrator.getThreadRecords(threadId, []);
+    const shareId = before.guestShare?.id;
+    assert.isDefined(shareId);
+    assert.equal(before.guestShare?.access, "view");
+
+    const error = yield* Effect.flip(
+      guestShares.submit(session, { shareId, text: "Run tests" }, []),
+    );
+    assert.equal(error.reason, "read_only");
+
+    const { thread } = yield* orchestrator.getThreadRecords(threadId, []);
+    assert.equal(thread.guestShare?.access, "view");
+    assert.deepEqual(thread.guestShare?.messages, []);
+  }).pipe(Effect.provide(layerTest)),
 );
