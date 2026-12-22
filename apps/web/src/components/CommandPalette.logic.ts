@@ -764,19 +764,21 @@ export function filterCommandPaletteGroups(
       ? []
       : leadingMessageMatches(otherMessages, (item) => item.threadContentMatch?.quality);
   const remaining = otherMessages.filter((item) => !leading.includes(item));
+  // The open thread stays last among the threads, even when its title matches.
+  const trails = (item: PaletteItem) => (item.secondary ?? false) || contextOnly.has(item.value);
   return [
     ...wholeNames,
     ...(phrases.length > 0 ? [{ value: "threads-message-phrases", label, items: phrases }] : []),
     ...groups.flatMap((group) => {
       if (group.value !== "threads-search" || leading.length === 0) return [group];
-      const own = group.items.filter((item) => !contextOnly.has(item.value));
+      const own = group.items.filter((item) => !trails(item));
       return [
         ...(own.length > 0 ? [{ ...group, items: own }] : []),
         { value: "threads-messages-leading", label, items: leading },
         {
           ...group,
           value: "threads-context",
-          items: group.items.filter((item) => contextOnly.has(item.value)),
+          items: group.items.filter(trails),
         },
       ];
     }),

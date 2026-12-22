@@ -130,13 +130,15 @@ export function filterCommandPaletteItems(
     : [];
   if (leading.length === 0) return [...wholeNames, ...phrases, ...ranked, ...fromMessages];
   const threads = ranked.filter((item) => item.kind === "thread");
+  // The open thread stays last among the threads, even when its title matches.
+  const trails = (item: CommandPaletteResult) => item.secondary || item.contextOnly;
   return [
     ...wholeNames,
     ...phrases,
     ...ranked.slice(0, firstThread),
-    ...threads.filter((item) => !item.contextOnly),
+    ...threads.filter((item) => !trails(item)),
     ...leading,
-    ...threads.filter((item) => item.contextOnly),
+    ...threads.filter(trails),
     ...ranked.slice(firstThread + threads.length),
     ...fromMessages.filter((item) => !leading.includes(item)),
   ];
