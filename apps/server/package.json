@@ -38,6 +38,7 @@
     "@betteroffice/docx": "0.7.1",
     "@betteroffice/pptx": "0.7.1",
     "@betteroffice/xlsx": "0.7.1",
+    "@boatdev/sdk": "^1.17.0",
     "@breezystack/lamejs": "1.2.7",
     "@cursor/sdk": "1.5.5",
     "@effect/platform-node": "catalog:",

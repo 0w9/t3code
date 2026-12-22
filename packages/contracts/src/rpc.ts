@@ -7,6 +7,14 @@ import {
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
+  BoatError,
+  BoatProvisionInput,
+  BoatProvisionStreamEvent,
+  BoatSandboxActionResult,
+  BoatSandboxIdInput,
+  BoatStatusResult,
+} from "./boat.ts";
+import {
   AgentMcpServers,
   AgentToolsList,
   AgentToolsListError,
@@ -739,6 +747,12 @@ export const WS_METHODS = {
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
 
+  boatGetStatus: "boat.getStatus",
+  boatProvision: "boat.provision",
+  boatStopSandbox: "boat.stopSandbox",
+  boatResumeSandbox: "boat.resumeSandbox",
+  boatDeleteSandbox: "boat.deleteSandbox",
+
   pullRequestsList: "pullRequests.list",
   pullRequestsListStats: "pullRequests.listStats",
   pullRequestsFilterOptions: "pullRequests.filterOptions",
@@ -823,6 +837,37 @@ export const WS_METHODS = {
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
 } as const;
+
+const WsBoatGetStatusRpc = Rpc.make(WS_METHODS.boatGetStatus, {
+  payload: Schema.Struct({}),
+  success: BoatStatusResult,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
+});
+
+const WsBoatProvisionRpc = Rpc.make(WS_METHODS.boatProvision, {
+  payload: BoatProvisionInput,
+  success: BoatProvisionStreamEvent,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsBoatStopSandboxRpc = Rpc.make(WS_METHODS.boatStopSandbox, {
+  payload: BoatSandboxIdInput,
+  success: BoatSandboxActionResult,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
+});
+
+const WsBoatResumeSandboxRpc = Rpc.make(WS_METHODS.boatResumeSandbox, {
+  payload: BoatSandboxIdInput,
+  success: BoatSandboxActionResult,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
+});
+
+const WsBoatDeleteSandboxRpc = Rpc.make(WS_METHODS.boatDeleteSandbox, {
+  payload: BoatSandboxIdInput,
+  success: BoatSandboxActionResult,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
+});
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
   payload: ServerUpsertKeybindingInput,
@@ -2914,6 +2959,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,
+  WsBoatGetStatusRpc,
+  WsBoatProvisionRpc,
+  WsBoatStopSandboxRpc,
+  WsBoatResumeSandboxRpc,
+  WsBoatDeleteSandboxRpc,
   WsPullRequestsListRpc,
   WsPullRequestsListStatsRpc,
   WsPullRequestsFilterOptionsRpc,

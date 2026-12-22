@@ -8,7 +8,10 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
+  PlayIcon,
   RouteIcon,
+  SquareIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -20,6 +23,7 @@ import {
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
 import {
+  boatSandboxOfEntry,
   connectionRoutes,
   hasSavedBearerRoute,
   connectionErrorText,
@@ -28,6 +32,10 @@ import {
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
 } from "@t3tools/client-runtime/connection";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
@@ -75,6 +83,9 @@ import { useManagedPolicy } from "~/state/managedPolicy";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { serverEnvironment } from "~/state/server";
+import { boatEnvironment } from "~/state/boat";
+import { requestConfirmDialog } from "~/confirmDialog";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 import {
   OutdatedServerUpdateAction,
   ServerUpdateAction,
@@ -177,7 +188,90 @@ export function SavedBackendListRow({
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [boatActionPending, setBoatActionPending] = useState<"stop" | "resume" | "delete" | null>(
+    null,
+  );
   const environmentId = environment.environmentId;
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const boatSandbox = boatSandboxOfEntry(environment.entry);
+  const boatManagerEnvironmentId = boatSandbox?.managerEnvironmentId ?? primaryEnvironmentId;
+  const stopBoatSandbox = useAtomCommand(boatEnvironment.stopSandbox, { reportFailure: false });
+  const resumeBoatSandbox = useAtomCommand(boatEnvironment.resumeSandbox, { reportFailure: false });
+  const deleteBoatSandbox = useAtomCommand(boatEnvironment.deleteSandbox, { reportFailure: false });
+  const removeCatalogEnvironment = useAtomCommand(environmentCatalog.remove, {
+    reportFailure: false,
+  });
+
+  const runBoatAction = async (action: "stop" | "resume" | "delete") => {
+    if (!boatSandbox || !boatManagerEnvironmentId || boatActionPending !== null) return;
+    if (action === "delete") {
+      const confirmed = await requestConfirmDialog(
+        gt`Permanently delete Boat sandbox ${{ sandboxId: boatSandbox.sandboxId }} and remove ${{ label: environment.label }} from this device? This cannot be undone.`,
+        { variant: "destructive" },
+      );
+      if (!confirmed) return;
+    }
+
+    setBoatActionPending(action);
+    const input = {
+      environmentId: boatManagerEnvironmentId,
+      input: { sandboxId: boatSandbox.sandboxId },
+    };
+    const result =
+      action === "stop"
+        ? await stopBoatSandbox(input)
+        : action === "resume"
+          ? await resumeBoatSandbox(input)
+          : await deleteBoatSandbox(input);
+
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        const failure = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title:
+              action === "stop"
+                ? gt`Could not stop Boat VM`
+                : action === "resume"
+                  ? gt`Could not resume Boat VM`
+                  : gt`Could not delete Boat VM`,
+            description:
+              failure instanceof Error
+                ? (thrownErrorMessage(failure, messages) ?? failure.message)
+                : gt`Boat sandbox operation failed.`,
+          }),
+        );
+      }
+      setBoatActionPending(null);
+      return;
+    }
+
+    if (action === "stop") {
+      onSetEnabled(environmentId, false);
+      toastManager.add({
+        type: "success",
+        title: gt`Boat VM stopped`,
+        description: gt`Snapshotted ${{ sandboxId: boatSandbox.sandboxId }} and stopped billing.`,
+      });
+    } else if (action === "resume") {
+      onSetEnabled(environmentId, true);
+      void retryNow(environmentId);
+      toastManager.add({
+        type: "success",
+        title: gt`Boat VM resumed`,
+        description: gt`Reconnecting to ${{ sandboxId: boatSandbox.sandboxId }}.`,
+      });
+    } else {
+      await removeCatalogEnvironment(environmentId);
+      toastManager.add({
+        type: "success",
+        title: gt`Boat VM deleted`,
+        description: gt`Deleted ${{ sandboxId: boatSandbox.sandboxId }} and removed it from this device.`,
+      });
+    }
+    setBoatActionPending(null);
+  };
   const unsupported = environment.connection.phase === "unsupported";
   const blocked = unsupported && !hasSavedBearerRoute(environment.entry);
   const enabled = environment.entry.enabled && !unsupported;
@@ -431,6 +525,41 @@ export function SavedBackendListRow({
           appearance="icon"
         />
       ) : null}
+      {boatSandbox && boatManagerEnvironmentId ? (
+        isConnected || enabled ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={isRemoving || boatActionPending !== null}
+                onClick={() => void runBoatAction("stop")}
+              />
+            }
+            label={gt`Snapshot disk and stop Boat VM billing`}
+          >
+            <SquareIcon className="size-3" />
+            <span>{boatActionPending === "stop" ? gt`Stopping…` : gt`Stop VM`}</span>
+          </SharedTooltipTrigger>
+        ) : (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={isRemoving || boatActionPending !== null}
+                onClick={() => void runBoatAction("resume")}
+              />
+            }
+            label={gt`Resume Boat VM and reconnect T3 Code`}
+          >
+            <PlayIcon className="size-3" />
+            <span>{boatActionPending === "resume" ? gt`Resuming…` : gt`Resume VM`}</span>
+          </SharedTooltipTrigger>
+        )
+      ) : null}
       <span className="group/pin inline-flex">
         <SharedTooltipTrigger
           render={
@@ -522,6 +651,33 @@ export function SavedBackendListRow({
             <MenuItem onClick={() => copyTraceId(errorTraceId)}>
               <T>Copy trace ID</T>
             </MenuItem>
+          ) : null}
+          {boatSandbox && boatManagerEnvironmentId ? (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                disabled={boatActionPending !== null}
+                onClick={() => void runBoatAction("stop")}
+              >
+                <SquareIcon />
+                {boatActionPending === "stop" ? gt`Stopping Boat VM…` : gt`Stop Boat VM`}
+              </MenuItem>
+              <MenuItem
+                disabled={boatActionPending !== null}
+                onClick={() => void runBoatAction("resume")}
+              >
+                <PlayIcon />
+                {boatActionPending === "resume" ? gt`Resuming Boat VM…` : gt`Resume Boat VM`}
+              </MenuItem>
+              <MenuItem
+                variant="destructive"
+                disabled={boatActionPending !== null}
+                onClick={() => void runBoatAction("delete")}
+              >
+                <Trash2Icon />
+                {boatActionPending === "delete" ? gt`Deleting Boat VM…` : gt`Delete Boat VM…`}
+              </MenuItem>
+            </>
           ) : null}
           <MenuSeparator />
           <MenuItem variant="destructive" onClick={() => onRemove(environment)}>

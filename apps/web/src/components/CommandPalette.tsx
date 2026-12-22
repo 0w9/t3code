@@ -79,6 +79,7 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
+  SailboatIcon,
   SettingsIcon,
   MonitorIcon,
   PinIcon,
@@ -292,6 +293,7 @@ import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
+import { startBoatThread } from "../state/boat";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
@@ -2110,6 +2112,25 @@ function OpenCommandPaletteDialog(props: {
       );
     },
   });
+
+  if (
+    environments.some(
+      (environment) =>
+        environment.connection.phase === "connected" &&
+        environment.serverConfig?.environment.capabilities.boatSandboxes === true,
+    )
+  ) {
+    actionItems.push({
+      kind: "action",
+      value: "action:start-boat-vm-thread",
+      searchTerms: ["boat", "vm", "sandbox", "cloud", "remote", "linux", "new thread"],
+      title: gt`Start thread on Boat VM`,
+      icon: <SailboatIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        startBoatThread();
+      },
+    });
+  }
 
   if (workflowsReachable) {
     actionItems.push({
