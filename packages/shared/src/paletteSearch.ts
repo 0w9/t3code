@@ -960,6 +960,8 @@ interface SearchFieldsMatch {
   readonly wholeWords: boolean;
   /** Every token matched at a word start, without a typo. */
   readonly strong: boolean;
+  /** No token but optional filler matched outside the `context` fields. */
+  readonly contextOnly: boolean;
   /** Source ranges matched in the first field, for highlighting. */
   readonly primaryRanges: ReadonlyArray<SearchRange>;
 }
@@ -1135,6 +1137,7 @@ function matchExactPhrase(
   // An empty word would match everywhere, and loop forever in `findWholePhrase`.
   if (words.length === 0) return null;
   let best = 0;
+  let contextOnly = true;
   let primaryRange: SearchRange | undefined;
   for (let position = 0; position < fields.length; position++) {
     const weighted = fields[position]!;
@@ -1149,6 +1152,7 @@ function matchExactPhrase(
     const range = findWholePhrase(field, words);
     if (range === null) continue;
     if (weighted.weight > best) best = weighted.weight;
+    if (!weighted.context) contextOnly = false;
     if (position === 0) primaryRange = range;
   }
   if (best === 0) return null;
@@ -1163,6 +1167,7 @@ function matchExactPhrase(
     quality: best + bonus,
     wholeWords: best >= WHOLE_WORD,
     strong: true,
+    contextOnly,
     primaryRanges: primaryRange ? [primaryRange] : EMPTY_RANGES,
   };
 }
@@ -1202,6 +1207,7 @@ function matchSearchFields(
   let counted = 0;
   let notWhole = false;
   let strong = true;
+  let contextOnly = true;
   for (let tokenIndex = 0; tokenIndex < preparedTokens.length; tokenIndex++) {
     const token = preparedTokens[tokenIndex]!;
     let best = 0;
@@ -1210,6 +1216,7 @@ function matchSearchFields(
     let tokenPrimaryEnd = -1;
     let tokenPrimaryLetters: ReadonlyArray<SearchRange> | undefined;
     let atWordStart = false;
+    let inContent = false;
     for (let fieldIndex = 0; fieldIndex < fields.length; fieldIndex++) {
       const weighted = fields[fieldIndex]!;
       if (weighted.value.length === 0) continue;
@@ -1229,7 +1236,10 @@ function matchSearchFields(
         tokenPrimaryEnd = matchedTokenEnd;
         tokenPrimaryLetters = matchedTokenLetters;
       }
-      if (score >= 0.7 && !weighted.context) atWordStart = true;
+      if (!weighted.context) {
+        inContent = true;
+        if (score >= 0.7) atWordStart = true;
+      }
       const weightedScore = score * weight;
       if (weightedScore > best) best = weightedScore;
     }
@@ -1238,6 +1248,7 @@ function matchSearchFields(
       return null;
     }
     strong &&= atWordStart;
+    if (inContent && !(fillerOptional && token.isFiller)) contextOnly = false;
     if (hasTokenPrimary) {
       if (!hasSinglePrimary && primaryRanges === null) {
         hasSinglePrimary = true;
@@ -1288,6 +1299,7 @@ function matchSearchFields(
     quality,
     wholeWords: !notWhole,
     strong,
+    contextOnly,
     primaryRanges: resolvedRanges,
   };
 }
@@ -2072,7 +2084,7 @@ function matchReference(
   referenceQuery: string,
   anywhere: boolean,
   thread: ThreadSearchSubject,
-): SearchFieldsMatch | null {
+): Omit<SearchFieldsMatch, "contextOnly"> | null {
   if (thread.id && matchesReferenceValue(thread.id, referenceQuery, anywhere)) {
     return { quality: 0.6, wholeWords: false, strong: true, primaryRanges: EMPTY_RANGES };
   }
@@ -2268,6 +2280,11 @@ export interface ThreadSearchMatch {
   readonly groupQuality: number;
   /** Linked to the pull request or issue the query names; see `rankSearchGroups`. */
   readonly linked?: boolean;
+  /**
+   * Only the thread's project or environment name matched, and the thread was not picked for
+   * this query; see `leadingMessageMatches`.
+   */
+  readonly contextOnly?: boolean;
   /** Settled threads yield equal-score ties to active ones; see `rankSearchGroups`. */
   readonly settled?: boolean;
   /** Use past the cap; breaks ties between equal scores. */
@@ -2589,6 +2606,7 @@ export function scoreThreadSearch(
     pickedAt?: number;
     pickedExactly?: boolean;
     linked?: boolean;
+    contextOnly?: boolean;
     settled?: boolean;
   } = {
     score: match.quality * Math.min(USE_BOOST_LIMIT, use),
@@ -2613,6 +2631,7 @@ export function scoreThreadSearch(
     if (pick.query === pq.picked) result.pickedExactly = true;
   }
   if (linkedHint !== undefined) result.linked = true;
+  else if (fieldMatch?.contextOnly && pick === undefined) result.contextOnly = true;
   if (thread.settled) result.settled = true;
   return result;
 }
@@ -2688,6 +2707,22 @@ export const PALETTE_THREAD_LIMIT = 20;
 export const PALETTE_MESSAGE_LIMIT = 10;
 /** Next to matching threads, other groups show only their best few rows. */
 export const PALETTE_SECONDARY_LIMIT = 3;
+
+/**
+ * The message matches that list above threads matched only by their project or environment name
+ * (`contextOnly`): the best few that hold the query's words. Such a name says nothing about one
+ * thread, and a project's own threads would push every message match out of view. Only a few, so
+ * those threads stay in view too.
+ */
+export function leadingMessageMatches<T>(
+  matches: ReadonlyArray<T>,
+  qualityOf: (match: T) => number | undefined,
+): T[] {
+  // Older servers send no quality; their matches count as words.
+  return matches
+    .filter((match) => (qualityOf(match) ?? 1) >= MESSAGE_PREFIX)
+    .slice(0, PALETTE_SECONDARY_LIMIT);
+}
 
 export function isWholeNameMatch(quality: number): boolean {
   return quality >= WHOLE_NAME;
