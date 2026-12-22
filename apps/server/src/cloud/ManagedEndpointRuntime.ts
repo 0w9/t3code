@@ -66,6 +66,11 @@ export interface ConnectorFacts {
   readonly protocol: string | null;
 }
 
+/** The config to recover, and whether public DNS lost the tunnel's hostname. */
+export type ManagedTunnelRecoveryRequest = RelayManagedEndpointRuntimeConfig & {
+  readonly dnsMissing?: boolean;
+};
+
 export class CloudManagedEndpointRuntime extends Context.Service<
   CloudManagedEndpointRuntime,
   {
@@ -76,8 +81,8 @@ export class CloudManagedEndpointRuntime extends Context.Service<
     readonly inspectConnector: Effect.Effect<ConnectorFacts | null>;
     /** Emits when a connector registers a connection or its readiness changes. */
     readonly readinessChanged: Stream.Stream<void>;
-    readonly recoveryRequests: Stream.Stream<RelayManagedEndpointRuntimeConfig>;
-    readonly requestRecovery: (config: RelayManagedEndpointRuntimeConfig) => Effect.Effect<void>;
+    readonly recoveryRequests: Stream.Stream<ManagedTunnelRecoveryRequest>;
+    readonly requestRecovery: (request: ManagedTunnelRecoveryRequest) => Effect.Effect<void>;
     /**
      * Restarts the connector if it still runs as `pid` and `stillDead` holds once it has
      * the lock. Returns whether it sent the restart.
@@ -269,7 +274,7 @@ export const make = Effect.gen(function* () {
   const activeRef = yield* Ref.make<ActiveConnector | null>(null);
   const desiredConfigRef = yield* Ref.make<RelayManagedEndpointRuntimeConfig | null>(null);
   const tunnelWanted = yield* SubscriptionRef.make(false);
-  const recoveryRequests = yield* Queue.sliding<RelayManagedEndpointRuntimeConfig>(1);
+  const recoveryRequests = yield* Queue.sliding<ManagedTunnelRecoveryRequest>(1);
   const tunnelConnections = yield* Queue.sliding<void>(1);
   const readinessChanges = yield* Queue.sliding<void>(1);
   const reconcileSemaphore = yield* Semaphore.make(1);
@@ -1273,8 +1278,8 @@ export const make = Effect.gen(function* () {
     inspectConnector,
     readinessChanged: Stream.fromQueue(readinessChanges),
     recoveryRequests: Stream.fromQueue(recoveryRequests),
-    requestRecovery: Effect.fn("CloudManagedEndpointRuntime.requestRecovery")(function (config) {
-      return Queue.offer(recoveryRequests, config).pipe(Effect.asVoid);
+    requestRecovery: Effect.fn("CloudManagedEndpointRuntime.requestRecovery")(function (request) {
+      return Queue.offer(recoveryRequests, request).pipe(Effect.asVoid);
     }),
     restartConnector,
     tunnelConnected: Stream.fromQueue(tunnelConnections),

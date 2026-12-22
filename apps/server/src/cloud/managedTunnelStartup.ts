@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 
+import type { ManagedTunnelRecoveryRequest } from "./ManagedEndpointRuntime.ts";
 import { isRelayUnavailable, relayRetryAfterMillis } from "./relayResponse.ts";
 
 // Relinking revoked environments is the user's choice; startup takes no action.
@@ -176,7 +177,7 @@ export const makeManagedTunnelRecovery = Effect.fn("ManagedTunnelRecovery.make")
   R,
 >(options: {
   readonly recover: (
-    config: RelayManagedEndpointRuntimeConfig,
+    request: ManagedTunnelRecoveryRequest,
     context: { readonly onRelayRequest: Effect.Effect<void> },
   ) => Effect.Effect<boolean, E, R>;
   readonly isRetryable: (error: E) => boolean;
@@ -205,7 +206,7 @@ export const makeManagedTunnelRecovery = Effect.fn("ManagedTunnelRecovery.make")
         }),
       ),
     );
-  return (config: RelayManagedEndpointRuntimeConfig) =>
+  return (request: ManagedTunnelRecoveryRequest) =>
     lock.withPermits(1)(
       waitForCooldown.pipe(
         Effect.flatMap((nextCooldown) =>
@@ -214,7 +215,7 @@ export const makeManagedTunnelRecovery = Effect.fn("ManagedTunnelRecovery.make")
             const onRelayRequest = Effect.sync(() => {
               contactedRelay = true;
             });
-            return options.recover(config, { onRelayRequest }).pipe(
+            return options.recover(request, { onRelayRequest }).pipe(
               Effect.retry({
                 while: options.isRetryable,
                 schedule: managedTunnelRecoveryRetrySchedule,

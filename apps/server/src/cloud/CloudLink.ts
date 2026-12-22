@@ -391,7 +391,11 @@ type ManagedTunnelRecoveryProofInput = {
       readonly tunnelId: string;
       readonly origin: RelayManagedEndpointOrigin;
     }
-  | { readonly action: "recover"; readonly origin: RelayManagedEndpointOrigin }
+  | {
+      readonly action: "recover";
+      readonly origin: RelayManagedEndpointOrigin;
+      readonly dnsMissing: boolean;
+    }
 );
 
 export type CloudLinkError =
@@ -523,7 +527,7 @@ export class CloudLink extends Context.Service<
     ) => Effect.Effect<ManagedTunnelRegistration, CloudLinkBackgroundError>;
     readonly recoverManagedTunnel: (
       localOrigin: string,
-      expectedConfig?: RelayManagedEndpointRuntimeConfig,
+      request?: ManagedEndpointRuntime.ManagedTunnelRecoveryRequest,
       options?: {
         readonly retryRuntimeFailures?: boolean;
         readonly onRelayRequest?: Effect.Effect<void>;
@@ -1090,7 +1094,12 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
             tunnelId: input.tunnelId,
             origin: input.origin,
           }
-        : { ...claims, action: "recover" as const, origin: input.origin };
+        : {
+            ...claims,
+            action: "recover" as const,
+            origin: input.origin,
+            ...(input.dnsMissing ? { dnsMissing: true } : {}),
+          };
 
     return yield* signingKey
       .sign({
@@ -1227,7 +1236,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
 
   const recoverManagedTunnel = Effect.fn("environment.cloud.recoverManagedCloudTunnel")(function* (
     localOrigin: string,
-    expectedConfig?: RelayManagedEndpointRuntimeConfig,
+    request?: ManagedEndpointRuntime.ManagedTunnelRecoveryRequest,
     options?: {
       readonly retryRuntimeFailures?: boolean;
       readonly onRelayRequest?: Effect.Effect<void>;
@@ -1247,14 +1256,14 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
     ) {
       return false;
     }
-    if (expectedConfig !== undefined) {
+    if (request !== undefined) {
       const current = Option.getOrNull(decodeRuntimeConfig(bytesToString(runtimeConfig.value)));
       if (
         current === null ||
-        current.providerKind !== expectedConfig.providerKind ||
-        current.connectorToken !== expectedConfig.connectorToken ||
-        current.tunnelId !== expectedConfig.tunnelId ||
-        current.tunnelName !== expectedConfig.tunnelName
+        current.providerKind !== request.providerKind ||
+        current.connectorToken !== request.connectorToken ||
+        current.tunnelId !== request.tunnelId ||
+        current.tunnelName !== request.tunnelName
       ) {
         return false;
       }
@@ -1275,6 +1284,7 @@ const make = Effect.fn("CloudLink.make")(function* (options?: {
       cloudUserId: cloudUserIdValue,
       relayUrl: relayUrlValue,
       origin,
+      dnsMissing: request?.dnsMissing === true,
     });
     const credential = bytesToString(environmentCredential.value);
     if (options?.onRelayRequest !== undefined) {
