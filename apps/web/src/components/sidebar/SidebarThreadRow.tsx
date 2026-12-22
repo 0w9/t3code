@@ -1360,9 +1360,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
+  const movingLabel = threadMovingLabel(thread.handoff, messages);
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
+    movingLabel,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
@@ -1550,7 +1552,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
-  const movingLabel = threadMovingLabel(thread.handoff, messages);
   const environmentLabel = movingLabel ?? props.environmentLabel;
   const environmentIcon =
     movingLabel === null ? (
