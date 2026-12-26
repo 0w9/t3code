@@ -1,4 +1,5 @@
 import {
+  boatSandboxOfEntry,
   type ConnectionTarget,
   connectionRouteId,
   connectionRouteLabelText,
@@ -47,6 +48,10 @@ export function environmentTransportLabel(
   }
   if (environment.relayManaged) return T3_CONNECT_NAME;
   if (isDesktopLocalConnectionTarget(entry.target)) return "WSL";
+  const boatSandbox = boatSandboxOfEntry(entry);
+  if (boatSandbox !== null) {
+    return resolve(msg`Boat · ${{ sandboxId: boatSandbox.sandboxId }}`);
+  }
   if (
     entry.target._tag === "SshConnectionTarget" &&
     Option.isSome(entry.profile) &&

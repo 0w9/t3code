@@ -187,6 +187,7 @@ import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
+import { startBoatThread, useBoatSandboxesSupported } from "../state/boat";
 import {
   buildThreadRouteParams,
   resolveActiveThreadRouteRef,
@@ -275,6 +276,7 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+import { SidebarBoatFleetSection } from "./boat/SidebarBoatFleetSection";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
@@ -1017,6 +1019,7 @@ function readRouteThreadKey(router: AnyRouter): string | null {
 }
 
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
+  const boatSandboxesSupported = useBoatSandboxesSupported();
   const gt = useGT();
   const messages = useMessages();
   const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
@@ -3798,6 +3801,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 />
               }
               onNewThread={handleNewThreadClick}
+              onStartBoatThread={boatSandboxesSupported ? () => startBoatThread() : undefined}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
               newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}
@@ -3816,6 +3820,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {!isSearchingThreads ? <SidebarBoatFleetSection /> : null}
           {showRecentSearches ? (
             <>
               <SidebarRecentSearches

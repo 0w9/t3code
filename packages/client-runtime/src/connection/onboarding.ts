@@ -32,6 +32,7 @@ import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionRegistration,
+  type BoatSandboxBinding,
   type ConnectionCatalogEntry,
   type ConnectionCredential,
   DpopConnectionCredential,
@@ -66,6 +67,7 @@ export interface PairingConnectionInput {
   readonly host?: string;
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
+  readonly boatSandbox?: BoatSandboxBinding;
 }
 
 export interface SshConnectionInput {
@@ -175,6 +177,7 @@ const preparePairingRegistration = Effect.fn(
       label: descriptor.label,
       httpBaseUrl: target.httpBaseUrl,
       wsBaseUrl: target.wsBaseUrl,
+      ...(input.boatSandbox === undefined ? {} : { boatSandbox: input.boatSandbox }),
     }),
   };
   // The registry checks again under its lease; this early check keeps a refused code unspent.
@@ -475,6 +478,9 @@ export const prepareBearerConnectionUpdate = Effect.fn(
       ...(entry.profile.value.pairedOver === undefined
         ? {}
         : { pairedOver: entry.profile.value.pairedOver }),
+      ...(entry.profile.value.boatSandbox === undefined
+        ? {}
+        : { boatSandbox: entry.profile.value.boatSandbox }),
     }),
     credential: credential.value,
   });

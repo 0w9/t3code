@@ -2,7 +2,7 @@ import { mSource, msg, type M } from "gt-i18n";
 import { errorDisplayMessage, translatableMessage } from "../errors/translatable.ts";
 import type { QueryPersistence } from "./queryPersistence.ts";
 import { createCommandPermissions } from "./commandPermissions.ts";
-import { followStreamInEnvironment } from "./environmentStreams.ts";
+import { followStreamInEnvironment, runStreamInEnvironment } from "./environmentStreams.ts";
 import * as EnvironmentSessions from "./environmentSessions.ts";
 import {
   connectionChanges,
@@ -15,6 +15,7 @@ import { reuseUnchanged } from "./serverConfigProjection.ts";
 export { runStreamInEnvironment, followStreamInEnvironment } from "./environmentStreams.ts";
 import {
   type ClientGuardedRpcTag,
+  type EnvironmentAuthorizationError,
   EnvironmentId,
   type EnvironmentId as EnvironmentIdType,
   OrchestrationV2DispatchCommandError,
@@ -39,6 +40,7 @@ import {
   type EnvironmentRpcFailure,
   type EnvironmentRpcStreamFailure,
   type EnvironmentRpcStreamValue,
+  type EnvironmentStreamCommandRpcTag,
   type EnvironmentSubscriptionRpcTag,
   type EnvironmentUnaryRpcTag,
   EnvironmentRpcUnavailableError,
@@ -46,6 +48,7 @@ import {
   request,
   requestGuarded,
   RpcPermissionGuard,
+  runStreamGuarded,
   subscribe,
 } from "../rpc/client.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -1262,6 +1265,67 @@ export function createEnvironmentRpcCommand<
         Effect.onExit((exit) => options.onSettled?.(target, registry, exit) ?? Effect.void),
       );
     },
+  });
+  return {
+    ...command,
+    requiredScopes: permissions.requiredScopes,
+    permissionAtom: permissions.permissionAtom,
+  };
+}
+
+export type EnvironmentRpcCommandStream<TTag extends EnvironmentStreamCommandRpcTag> =
+  Stream.Stream<
+    EnvironmentRpcStreamValue<TTag>,
+    | EnvironmentRpcStreamFailure<TTag>
+    | EnvironmentRpcUnavailableError
+    | EnvironmentAuthorizationError
+    | EnvironmentRegistry.EnvironmentNotRegisteredError,
+    EnvironmentRegistry.EnvironmentRegistry
+  >;
+
+export function createEnvironmentRpcStreamCommand<
+  R,
+  ER,
+  TTag extends EnvironmentStreamCommandRpcTag,
+  Target extends {
+    readonly environmentId: EnvironmentIdType;
+    readonly input: EnvironmentRpcInput<TTag>;
+  },
+  A,
+  E,
+>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, ER>,
+  options: {
+    readonly label: string;
+    readonly tag: TTag;
+    readonly execute: (
+      stream: EnvironmentRpcCommandStream<TTag>,
+      target: Target,
+      registry: AtomRegistry.AtomRegistry,
+    ) => Effect.Effect<A, E, EnvironmentRegistry.EnvironmentRegistry | R>;
+  },
+) {
+  const permissions = createCommandPermissions(runtime, options.tag);
+  const command = createRuntimeCommand(runtime, {
+    label: options.label,
+    execute: Effect.fn("EnvironmentRpcStreamCommand.execute")(function* (
+      target: Target,
+      registry: AtomRegistry.AtomRegistry,
+    ) {
+      yield* permissions.authorize(registry, target.environmentId, target.input);
+      return yield* options
+        .execute(
+          runStreamInEnvironment(target.environmentId, runStreamGuarded(options.tag, target.input)),
+          target,
+          registry,
+        )
+        .pipe(
+          Effect.provideService(RpcPermissionGuard, {
+            authorize: (id, method, payload) =>
+              createCommandPermissions(runtime, method).authorize(registry, id, payload),
+          }),
+        );
+    }),
   });
   return {
     ...command,

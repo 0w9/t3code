@@ -1,5 +1,6 @@
 import {
   AntigravitySettings,
+  BoatSettings,
   ClaudeSettings,
   CloudSpeechCredentials,
   CodexSettings,
@@ -43,6 +44,7 @@ const providerSecretFields = new Map([
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
+const boatSecretFields = secretSettingsFields(BoatSettings);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
@@ -248,6 +250,11 @@ function mapSecretFieldGroups(
       voiceSecretFields,
       (provider) => `voice-cloud-${provider}`,
     ) as ServerSettings["cloudSpeechCredentials"],
+    boat: mapFields(
+      settings.boat,
+      boatSecretFields,
+      (field) => `boat-${encode(field)}`,
+    ) as ServerSettings["boat"],
     providerInstances,
     sourceControlHosts,
     usageLimitSources,

@@ -452,6 +452,12 @@ const T3_MCP_TOOL_DEFINITIONS = {
   ),
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  boat_vm_spawn: tool(["Spawn", "Spawning", "Spawned", "a Boat VM"], "environment-link"),
+  boat_vm_list: tool(["List", "Listing", "Listed", "Boat VMs"], "environment-links"),
+  boat_vm_prompt: tool(["Prompt", "Prompting", "Prompted", "a Boat VM agent"], "thread-create"),
+  boat_vm_exec: tool(["Run", "Running", "Ran", "a command on a Boat VM"], "environment-update"),
+  boat_vm_status: tool(["Check", "Checking", "Checked", "Boat VM status"], "project-read"),
+  boat_vm_lifecycle: tool(["Update", "Updating", "Updated", "a Boat VM"], "environment-update"),
   t3_widget_set: tool(["Set", "Setting", "Set", "a Home Screen widget"], "widget-set"),
   t3_widget_list: tool(["List", "Listing", "Listed", "Home Screen widgets"], "widget-list"),
   t3_widget_delete: tool(

@@ -485,6 +485,7 @@ function withNetwork(route: ConnectionRoute, tailscale: boolean): ConnectionRout
         ...(profile.authorization === undefined ? {} : { authorization: profile.authorization }),
         ...(tailscale ? { network: "tailscale" as const } : {}),
         ...(profile.pairedOver === undefined ? {} : { pairedOver: profile.pairedOver }),
+        ...(profile.boatSandbox === undefined ? {} : { boatSandbox: profile.boatSandbox }),
       }),
     ),
   };
