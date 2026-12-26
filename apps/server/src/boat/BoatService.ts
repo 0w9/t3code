@@ -11,8 +11,12 @@ import {
   type BoatProvisionInput,
   type BoatProvisionStreamEvent,
   type BoatSandboxActionResult,
+  type BoatSandboxEventSummary,
   type BoatSandboxIdInput,
+  type BoatSandboxListResult,
+  type BoatSandboxLogsResult,
   BoatSandboxSize,
+  type BoatSandboxSummary,
   type BoatStatusResult,
   isSecretReference,
 } from "@t3tools/contracts";
@@ -68,8 +72,12 @@ const START_T3_HOST_SCRIPT = [
   FIND_T3_BIN,
   'if [ -z "$T3_BIN" ]; then exit 1; fi',
   `if curl -fsS --max-time 2 http://127.0.0.1:${String(BOAT_T3_HOST_PORT)}/.well-known/t3/environment >/dev/null 2>&1; then exit 0; fi`,
-  `exec "$T3_BIN" serve --host 0.0.0.0 --port ${String(BOAT_T3_HOST_PORT)} --no-browser`,
+  'mkdir -p "$HOME/.t3"',
+  `exec "$T3_BIN" serve --host 0.0.0.0 --port ${String(BOAT_T3_HOST_PORT)} --no-browser >> "$HOME/.t3/boat-host.log" 2>&1`,
 ].join("\n");
+
+const READ_HOST_LOG_SCRIPT =
+  'if [ -f "$HOME/.t3/boat-host.log" ]; then tail -n 150 "$HOME/.t3/boat-host.log"; fi';
 
 const CLONE_REPO_SCRIPT = [
   "set -eu",
@@ -160,6 +168,39 @@ function toBoatError(operation: string, cause: unknown, sandboxId?: string): Boa
   });
 }
 
+function summarizeEvent(event: {
+  readonly id?: string;
+  readonly type: string;
+  readonly timestamp?: number;
+  readonly data?: Record<string, unknown>;
+}): BoatSandboxEventSummary {
+  const data = event.data ?? {};
+  const textCandidate =
+    (typeof data.message === "string" && data.message.trim()) ||
+    (typeof data.command === "string" && data.command.trim()) ||
+    (typeof data.content === "string" && data.content.trim()) ||
+    (typeof data.text === "string" && data.text.trim()) ||
+    (typeof data.error === "string" && data.error.trim()) ||
+    (typeof data.state === "string" && data.state.trim()) ||
+    "";
+  const summary = textCandidate ? textCandidate.slice(0, 240) : event.type;
+  let detail: string | undefined;
+  const stdout = typeof data.stdout === "string" ? data.stdout.trim() : "";
+  const stderr = typeof data.stderr === "string" ? data.stderr.trim() : "";
+  if (stdout || stderr) {
+    detail = [stdout, stderr].filter(Boolean).join("\n").slice(0, 4_000);
+  } else if (textCandidate.length > 240) {
+    detail = textCandidate.slice(0, 4_000);
+  }
+  return {
+    id: event.id ?? `${event.type}-${String(event.timestamp ?? 0)}`,
+    type: event.type,
+    timestamp: typeof event.timestamp === "number" ? event.timestamp : null,
+    summary,
+    ...(detail ? { detail } : {}),
+  };
+}
+
 export class BoatService extends Context.Service<
   BoatService,
   {
@@ -167,6 +208,10 @@ export class BoatService extends Context.Service<
     readonly provision: (
       input: BoatProvisionInput,
     ) => Stream.Stream<BoatProvisionStreamEvent, BoatError>;
+    readonly listSandboxes: () => Effect.Effect<BoatSandboxListResult, BoatError>;
+    readonly getSandboxLogs: (
+      input: BoatSandboxIdInput,
+    ) => Effect.Effect<BoatSandboxLogsResult, BoatError>;
     readonly stopSandbox: (
       input: BoatSandboxIdInput,
     ) => Effect.Effect<BoatSandboxActionResult, BoatError>;
@@ -507,6 +552,75 @@ const make = Effect.fn("BoatService.make")(function* (fetchApi?: typeof fetch) {
       }),
     );
 
+  const listSandboxes = Effect.fn("BoatService.listSandboxes")(function* (): Effect.fn.Return<
+    BoatSandboxListResult,
+    BoatError
+  > {
+    const { api } = yield* resolveBoatClient();
+    const response = yield* callBoat("list Boat VMs", () => api.sandboxes({ limit: 100 }));
+    const sandboxes: Array<BoatSandboxSummary> = response.sandboxes.map((sandbox) => {
+      const size = decodeBoatSize(sandbox.type);
+      return {
+        id: sandbox.id,
+        name: sandbox.name,
+        state: sandbox.state,
+        ...(Option.isSome(size) ? { size: size.value } : {}),
+        ttlSeconds: sandbox.ttlSeconds ?? null,
+        archiveAfter: sandbox.archiveAfter ? sandbox.archiveAfter.toISOString() : null,
+        createdAt: sandbox.createdAt ? sandbox.createdAt.toISOString() : null,
+        stoppedAt: sandbox.stoppedAt ? sandbox.stoppedAt.toISOString() : null,
+        ...(sandbox.cost
+          ? { costDollars: sandbox.cost.dollars, costSeconds: sandbox.cost.seconds }
+          : {}),
+      };
+    });
+    return { sandboxes };
+  });
+
+  const getSandboxLogs = Effect.fn("BoatService.getSandboxLogs")(function* (
+    input: BoatSandboxIdInput,
+  ): Effect.fn.Return<BoatSandboxLogsResult, BoatError> {
+    const { api } = yield* resolveBoatClient();
+    const info = yield* callBoat(
+      "inspect Boat VM",
+      () => api.get({ sandboxId: input.sandboxId }),
+      input.sandboxId,
+    );
+    const eventsResult = yield* callBoat(
+      "load Boat VM events",
+      () => api.events({ sandboxId: input.sandboxId, limit: 100 }),
+      input.sandboxId,
+    ).pipe(Effect.orElseSucceed(() => ({ events: [] })));
+
+    let hostLogTail: string | undefined;
+    if (
+      info.sandbox.state === "ready" ||
+      info.sandbox.state === "idle" ||
+      info.sandbox.state === "running"
+    ) {
+      const logCommand = yield* callBoat(
+        "read T3 host logs",
+        () =>
+          api.command({
+            sandboxId: input.sandboxId,
+            commandRequest: { command: READ_HOST_LOG_SCRIPT, timeoutSeconds: 10 },
+          }),
+        input.sandboxId,
+      ).pipe(Effect.option);
+      if (Option.isSome(logCommand) && instanceOfCommandResponse(logCommand.value)) {
+        const trimmed = logCommand.value.stdout.trim();
+        if (trimmed.length > 0) hostLogTail = trimmed;
+      }
+    }
+
+    return {
+      sandboxId: input.sandboxId,
+      state: info.sandbox.state,
+      ...(hostLogTail ? { hostLogTail } : {}),
+      events: eventsResult.events.map(summarizeEvent),
+    };
+  });
+
   const stopSandbox = Effect.fn("BoatService.stopSandbox")(function* (
     input: BoatSandboxIdInput,
   ): Effect.fn.Return<BoatSandboxActionResult, BoatError> {
@@ -557,6 +671,8 @@ const make = Effect.fn("BoatService.make")(function* (fetchApi?: typeof fetch) {
   return BoatService.of({
     getStatus,
     provision,
+    listSandboxes,
+    getSandboxLogs,
     stopSandbox,
     resumeSandbox,
     deleteSandbox,

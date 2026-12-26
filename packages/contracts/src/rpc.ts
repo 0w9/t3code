@@ -12,6 +12,8 @@ import {
   BoatProvisionStreamEvent,
   BoatSandboxActionResult,
   BoatSandboxIdInput,
+  BoatSandboxListResult,
+  BoatSandboxLogsResult,
   BoatStatusResult,
 } from "./boat.ts";
 import {
@@ -749,6 +751,8 @@ export const WS_METHODS = {
 
   boatGetStatus: "boat.getStatus",
   boatProvision: "boat.provision",
+  boatListSandboxes: "boat.listSandboxes",
+  boatGetSandboxLogs: "boat.getSandboxLogs",
   boatStopSandbox: "boat.stopSandbox",
   boatResumeSandbox: "boat.resumeSandbox",
   boatDeleteSandbox: "boat.deleteSandbox",
@@ -849,6 +853,18 @@ const WsBoatProvisionRpc = Rpc.make(WS_METHODS.boatProvision, {
   success: BoatProvisionStreamEvent,
   error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
   stream: true,
+});
+
+const WsBoatListSandboxesRpc = Rpc.make(WS_METHODS.boatListSandboxes, {
+  payload: Schema.Struct({}),
+  success: BoatSandboxListResult,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
+});
+
+const WsBoatGetSandboxLogsRpc = Rpc.make(WS_METHODS.boatGetSandboxLogs, {
+  payload: BoatSandboxIdInput,
+  success: BoatSandboxLogsResult,
+  error: Schema.Union([BoatError, EnvironmentAuthorizationError]),
 });
 
 const WsBoatStopSandboxRpc = Rpc.make(WS_METHODS.boatStopSandbox, {
@@ -2961,6 +2977,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsCloudInstallRelayClientRpc,
   WsBoatGetStatusRpc,
   WsBoatProvisionRpc,
+  WsBoatListSandboxesRpc,
+  WsBoatGetSandboxLogsRpc,
   WsBoatStopSandboxRpc,
   WsBoatResumeSandboxRpc,
   WsBoatDeleteSandboxRpc,

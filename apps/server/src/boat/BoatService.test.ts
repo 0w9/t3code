@@ -64,6 +64,35 @@ function createTestEnv(options: {
         hostedPorts: [{ port: 3773, url: "https://bx-test1234-3773.on.boat.dev/" }],
       });
     }
+    if (method === "GET" && url.includes("/sandboxes?")) {
+      return json({
+        ok: true,
+        type: "sandbox.list",
+        sandboxes: [
+          {
+            ...STUB_SANDBOX,
+            ttlSeconds: 3600,
+            archiveAfter: "2026-01-01T01:00:00.000Z",
+            cost: { since: "2026-01-01T00:00:00.000Z", seconds: 120, dollars: 0.05 },
+          },
+        ],
+      });
+    }
+    if (method === "GET" && url.includes("/sandboxes/bx_test1234/events")) {
+      return json({
+        ok: true,
+        type: "events.list",
+        id: "bx_test1234",
+        events: [
+          {
+            id: "evt_1",
+            type: "sandbox.started",
+            timestamp: 1735689600,
+            data: { message: "VM booted" },
+          },
+        ],
+      });
+    }
     if (method === "GET" && url.endsWith("/sandboxes/bx_test1234")) {
       return json({ ok: true, type: "sandbox.info", sandbox: STUB_SANDBOX });
     }
@@ -86,7 +115,9 @@ function createTestEnv(options: {
         exitCode: 0,
         stdout: cmd.includes("auth pairing create")
           ? JSON.stringify({ credential: "t3p_pair_123" })
-          : "",
+          : cmd.includes("boat-host.log")
+            ? "Listening on http://0.0.0.0:3773"
+            : "",
         stderr: "",
         timedOut: false,
       });
@@ -249,5 +280,51 @@ describe("BoatService", () => {
       const deleteReq = env.requests.find((r) => r.method === "DELETE");
       assert.strictEqual(deleteReq?.headers.get("x-ascii-confirm-delete"), "bx_test1234");
     }).pipe(Effect.provide(env.layer));
+  });
+
+  it.effect("lists Boat VMs with cost and auto-stop metadata", () => {
+    const env = createTestEnv({ settingsApiKey: "boat_settings_secret" });
+    return Effect.gen(function* () {
+      const boat = yield* BoatService;
+      const result = yield* boat.listSandboxes();
+      assert.strictEqual(result.sandboxes.length, 1);
+      assert.strictEqual(result.sandboxes[0]?.id, "bx_test1234");
+      assert.strictEqual(result.sandboxes[0]?.costDollars, 0.05);
+      assert.strictEqual(result.sandboxes[0]?.archiveAfter, "2026-01-01T01:00:00.000Z");
+    }).pipe(Effect.provide(env.layer));
+  });
+
+  it.effect("reads host logs when running and events even when stopped", () => {
+    const runningEnv = createTestEnv({ settingsApiKey: "boat_settings_secret" });
+    const stoppedEnv = createTestEnv({
+      settingsApiKey: "boat_settings_secret",
+      respond: (req) =>
+        req.method === "GET" && req.url.endsWith("/sandboxes/bx_test1234")
+          ? new Response(
+              JSON.stringify({
+                ok: true,
+                type: "sandbox.info",
+                sandbox: { ...STUB_SANDBOX, state: "archived" },
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            )
+          : undefined,
+    });
+    return Effect.gen(function* () {
+      const runningLogs = yield* BoatService.pipe(
+        Effect.flatMap((boat) => boat.getSandboxLogs({ sandboxId: "bx_test1234" })),
+        Effect.provide(runningEnv.layer),
+      );
+      assert.strictEqual(runningLogs.hostLogTail, "Listening on http://0.0.0.0:3773");
+      assert.strictEqual(runningLogs.events[0]?.summary, "VM booted");
+
+      const stoppedLogs = yield* BoatService.pipe(
+        Effect.flatMap((boat) => boat.getSandboxLogs({ sandboxId: "bx_test1234" })),
+        Effect.provide(stoppedEnv.layer),
+      );
+      assert.strictEqual(stoppedLogs.state, "archived");
+      assert.isUndefined(stoppedLogs.hostLogTail);
+      assert.strictEqual(stoppedLogs.events[0]?.summary, "VM booted");
+    });
   });
 });

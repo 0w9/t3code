@@ -2130,6 +2130,16 @@ function OpenCommandPaletteDialog(props: {
         startBoatThread();
       },
     });
+    actionItems.push({
+      kind: "action",
+      value: "action:boat-vm-dashboard",
+      searchTerms: ["boat", "vm", "dashboard", "logs", "sandbox", "stop", "resume"],
+      title: gt`Open Boat VMs dashboard`,
+      icon: <SailboatIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/boat" });
+      },
+    });
   }
 
   if (workflowsReachable) {

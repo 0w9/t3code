@@ -1,3 +1,6 @@
+> [!NOTE]
+> This fork of [T3 Code](https://github.com/pingdotgg/t3code) is modified by me to add integrations with [Boat.dev](https://boat.dev). For example you can start a new VM for every thread and manage your VMs in T3 Code's settings. This is not scanned for security or performance. It's also not meant to replace T3 Code as a product, but having it OSS might interest some people with similar use cases.
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />

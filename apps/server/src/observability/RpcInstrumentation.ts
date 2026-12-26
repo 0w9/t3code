@@ -148,6 +148,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.cloudInstallRelayClient]: "cloud",
   [WS_METHODS.boatGetStatus]: "boat",
   [WS_METHODS.boatProvision]: "boat",
+  [WS_METHODS.boatListSandboxes]: "boat",
+  [WS_METHODS.boatGetSandboxLogs]: "boat",
   [WS_METHODS.boatStopSandbox]: "boat",
   [WS_METHODS.boatResumeSandbox]: "boat",
   [WS_METHODS.boatDeleteSandbox]: "boat",

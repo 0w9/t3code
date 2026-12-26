@@ -248,11 +248,10 @@ export function SavedBackendListRow({
     }
 
     if (action === "stop") {
-      onSetEnabled(environmentId, false);
       toastManager.add({
         type: "success",
         title: gt`Boat VM stopped`,
-        description: gt`Snapshotted ${{ sandboxId: boatSandbox.sandboxId }} and stopped billing.`,
+        description: gt`Snapshotted ${{ sandboxId: boatSandbox.sandboxId }} and stopped billing. Cached chats remain readable.`,
       });
     } else if (action === "resume") {
       onSetEnabled(environmentId, true);

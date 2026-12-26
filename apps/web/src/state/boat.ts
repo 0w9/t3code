@@ -1,26 +1,56 @@
 import { useAtomValue } from "@effect/atom-react";
+import { boatSandboxOfEntry, type BoatSandboxBinding } from "@t3tools/client-runtime/connection";
 import { createBoatEnvironment } from "@t3tools/client-runtime/state/boat";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { environmentSummaries } from "./presentation";
+import { environmentPresentations, environmentSummaries } from "./presentation";
+import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentProjects } from "./projects";
 import { environmentServerConfigsAtom } from "./server";
 
 export const boatEnvironment = createBoatEnvironment(connectionAtomRuntime);
 
-const boatSandboxesSupportedAtom = Atom.make((get) => {
+const boatManagerEnvironmentIdAtom = Atom.make((get): EnvironmentId | null => {
   const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);
   const configs = get(environmentServerConfigsAtom);
-  return connectedIds.some(
-    (id) => configs.get(id)?.environment.capabilities.boatSandboxes === true,
+  const primaryId = get(primaryEnvironmentIdAtom);
+  if (
+    primaryId &&
+    connectedIds.includes(primaryId) &&
+    configs.get(primaryId)?.environment.capabilities.boatSandboxes === true
+  ) {
+    return primaryId;
+  }
+  return (
+    connectedIds.find((id) => configs.get(id)?.environment.capabilities.boatSandboxes === true) ??
+    null
   );
-}).pipe(Atom.withLabel("boat:sandboxes-supported"));
+}).pipe(Atom.withLabel("boat:manager-environment-id"));
+
+const boatSandboxesSupportedAtom = Atom.make(
+  (get) => get(boatManagerEnvironmentIdAtom) !== null,
+).pipe(Atom.withLabel("boat:sandboxes-supported"));
+
+const boatSandboxBindingByEnvironmentAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): BoatSandboxBinding | null => {
+    const presentation = get(environmentPresentations.presentationsAtom).get(environmentId);
+    return presentation ? boatSandboxOfEntry(presentation.entry) : null;
+  }).pipe(Atom.withLabel(`boat:binding:${environmentId}`)),
+);
+
+export function useBoatManagerEnvironmentId(): EnvironmentId | null {
+  return useAtomValue(boatManagerEnvironmentIdAtom);
+}
 
 export function useBoatSandboxesSupported(): boolean {
   return useAtomValue(boatSandboxesSupportedAtom);
+}
+
+export function useBoatSandboxBinding(environmentId: EnvironmentId): BoatSandboxBinding | null {
+  return useAtomValue(boatSandboxBindingByEnvironmentAtom(environmentId));
 }
 
 export interface StartBoatThreadRequest {

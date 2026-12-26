@@ -91,6 +91,42 @@ export const BoatSandboxActionResult = Schema.Struct({
 });
 export type BoatSandboxActionResult = typeof BoatSandboxActionResult.Type;
 
+export const BoatSandboxSummary = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  name: Schema.String,
+  state: Schema.String,
+  size: Schema.optionalKey(BoatSandboxSize),
+  ttlSeconds: Schema.NullOr(Schema.Number),
+  archiveAfter: Schema.NullOr(Schema.String),
+  createdAt: Schema.NullOr(Schema.String),
+  stoppedAt: Schema.NullOr(Schema.String),
+  costDollars: Schema.optionalKey(Schema.Number),
+  costSeconds: Schema.optionalKey(Schema.Number),
+});
+export type BoatSandboxSummary = typeof BoatSandboxSummary.Type;
+
+export const BoatSandboxListResult = Schema.Struct({
+  sandboxes: Schema.Array(BoatSandboxSummary),
+});
+export type BoatSandboxListResult = typeof BoatSandboxListResult.Type;
+
+export const BoatSandboxEventSummary = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  timestamp: Schema.NullOr(Schema.Number),
+  summary: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+});
+export type BoatSandboxEventSummary = typeof BoatSandboxEventSummary.Type;
+
+export const BoatSandboxLogsResult = Schema.Struct({
+  sandboxId: TrimmedNonEmptyString,
+  state: Schema.String,
+  hostLogTail: Schema.optionalKey(Schema.String),
+  events: Schema.Array(BoatSandboxEventSummary),
+});
+export type BoatSandboxLogsResult = typeof BoatSandboxLogsResult.Type;
+
 export const BoatErrorCategory = Schema.Literals([
   "unconfigured",
   "unauthorized",

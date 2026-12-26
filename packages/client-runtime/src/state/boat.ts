@@ -26,11 +26,82 @@ export interface BoatProvisionCommandInput {
   readonly onProgress?: (event: BoatProvisionStreamEvent) => void;
 }
 
+export type BoatSandboxLifecyclePhase =
+  | "running"
+  | "starting"
+  | "stopping"
+  | "stopped"
+  | "error"
+  | "unknown";
+
+export function classifyBoatSandboxState(
+  state: string | null | undefined,
+): BoatSandboxLifecyclePhase {
+  switch (state) {
+    case "ready":
+    case "idle":
+    case "running":
+      return "running";
+    case "init":
+    case "provisioning":
+    case "provisioned":
+    case "cloning":
+    case "resuming":
+      return "starting";
+    case "archiving":
+    case "stopping":
+      return "stopping";
+    case "archived":
+    case "stopped":
+    case "cancelled":
+      return "stopped";
+    case "error":
+      return "error";
+    default:
+      return "unknown";
+  }
+}
+
+export function formatBoatAutoStopCountdown(
+  archiveAfter: string | null | undefined,
+  nowMs: number,
+): string | null {
+  if (!archiveAfter) return null;
+  const targetMs = Date.parse(archiveAfter);
+  if (!Number.isFinite(targetMs)) return null;
+  const remainingSec = Math.max(0, Math.round((targetMs - nowMs) / 1_000));
+  if (remainingSec < 60) return "<1m";
+  const totalMinutes = Math.round(remainingSec / 60);
+  if (totalMinutes < 60) return `${String(totalMinutes)}m`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes > 0 ? `${String(hours)}h ${String(minutes)}m` : `${String(hours)}h`;
+}
+
+export function formatBoatCost(costDollars: number | undefined): string | null {
+  if (costDollars === undefined || !Number.isFinite(costDollars) || costDollars <= 0) return null;
+  if (costDollars < 0.01) return "<$0.01";
+  return `$${costDollars.toFixed(2)}`;
+}
+
 export function createBoatEnvironment<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>) {
   const statusQuery = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:boat:status",
     tag: WS_METHODS.boatGetStatus,
     staleTimeMs: 10_000,
+  });
+
+  const sandboxesQuery = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:boat:sandboxes",
+    tag: WS_METHODS.boatListSandboxes,
+    staleTimeMs: 15_000,
+    refreshIntervalMs: 30_000,
+  });
+
+  const sandboxLogsQuery = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:boat:sandbox-logs",
+    tag: WS_METHODS.boatGetSandboxLogs,
+    staleTimeMs: 5_000,
   });
 
   const provision = createEnvironmentRpcStreamCommand(runtime, {
@@ -80,6 +151,8 @@ export function createBoatEnvironment<R, E>(runtime: Atom.AtomRuntime<Environmen
 
   return {
     statusQuery,
+    sandboxesQuery,
+    sandboxLogsQuery,
     provision,
     stopSandbox,
     resumeSandbox,
