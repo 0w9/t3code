@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { finishCustomSnooze, useCustomSnoozeRequest } from "./customSnoozeDialogStore";
 import { DialogWindow } from "./DialogWindow";
 import { mcpAppDialogRequestAtom } from "./mcp/useInAnotherAppDialogStore";
+import { startBoatThreadRequestAtom } from "../state/boat";
 
 const LazyCustomSnoozeDialog = lazy(() =>
   import("./CustomSnoozeDialog").then((module) => ({ default: module.CustomSnoozeDialog })),
@@ -11,6 +12,11 @@ const LazyCustomSnoozeDialog = lazy(() =>
 const LazyUseInAnotherAppDialog = lazy(() =>
   import("./mcp/UseInAnotherAppDialog").then((module) => ({
     default: module.UseInAnotherAppDialog,
+  })),
+);
+const LazyBoatThreadLauncher = lazy(() =>
+  import("./boat/BoatThreadLauncher").then((module) => ({
+    default: module.BoatThreadLauncher,
   })),
 );
 
@@ -35,6 +41,17 @@ export function UseInAnotherAppDialogHost() {
   return (
     <Suspense fallback={null}>
       <LazyUseInAnotherAppDialog requested={request.environmentId} />
+    </Suspense>
+  );
+}
+
+/** Hosted once at the root, so the Sidebar and Cmd-K can launch Boat VMs in the background. */
+export function BoatThreadLauncherHost() {
+  const request = useAtomValue(startBoatThreadRequestAtom);
+  if (request === null) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyBoatThreadLauncher request={request} />
     </Suspense>
   );
 }

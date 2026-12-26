@@ -61,6 +61,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePeerLinkHosts } from "~/state/peerLinks";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
+import { BoatSettingsSection } from "./BoatSettingsSection";
 import { Input } from "../ui/input";
 import {
   Dialog,
@@ -1989,6 +1990,19 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         : null}
       <LoadBalancingSettings environments={loadBalancingEnvironments} />
       <PullRequestRoutingSettings environments={loadBalancingEnvironments} />
+      {(() => {
+        const boatHost =
+          (primaryEnvironment?.serverConfig?.environment.capabilities.boatSandboxes === true
+            ? primaryEnvironment
+            : null) ??
+          savedEnvironments.find(
+            (env) =>
+              env.connection.phase === "connected" &&
+              env.serverConfig?.environment.capabilities.boatSandboxes === true,
+          ) ??
+          null;
+        return boatHost ? <BoatSettingsSection environmentId={boatHost.environmentId} /> : null;
+      })()}
     </SettingsPageContainer>
   );
 }

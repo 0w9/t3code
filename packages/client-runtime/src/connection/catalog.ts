@@ -1,4 +1,8 @@
-import { DesktopSshEnvironmentTargetSchema, EnvironmentId } from "@t3tools/contracts";
+import {
+  BoatSandboxSize,
+  DesktopSshEnvironmentTargetSchema,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -15,6 +19,14 @@ const ConnectionProfileBase = {
   environmentId: EnvironmentId,
   label: Schema.String,
 };
+
+export const BoatSandboxBinding = Schema.Struct({
+  sandboxId: Schema.String,
+  managerEnvironmentId: EnvironmentId,
+  name: Schema.optionalKey(Schema.String),
+  size: Schema.optionalKey(BoatSandboxSize),
+});
+export type BoatSandboxBinding = typeof BoatSandboxBinding.Type;
 
 export class BearerConnectionProfile extends Schema.TaggedClass<BearerConnectionProfile>()(
   "BearerConnectionProfile",
@@ -34,6 +46,8 @@ export class BearerConnectionProfile extends Schema.TaggedClass<BearerConnection
      * holds it for the signed-in account, so signing out or switching accounts removes it.
      */
     pairedOver: Schema.optionalKey(Schema.Literal("t3-connect")),
+    /** Boat VM sandbox backing this remote environment, when provisioned from T3 Code. */
+    boatSandbox: Schema.optionalKey(BoatSandboxBinding),
   },
 ) {}
 
@@ -156,4 +170,20 @@ export function connectionRegistrationCatalogEntry(
         enabled: true,
       };
   }
+}
+
+export function boatSandboxOfEntry(entry: ConnectionCatalogEntry): BoatSandboxBinding | null {
+  if (Option.isSome(entry.profile) && entry.profile.value._tag === "BearerConnectionProfile") {
+    if (entry.profile.value.boatSandbox !== undefined) {
+      return entry.profile.value.boatSandbox;
+    }
+  }
+  for (const route of entry.alternateRoutes ?? []) {
+    if (Option.isSome(route.profile) && route.profile.value._tag === "BearerConnectionProfile") {
+      if (route.profile.value.boatSandbox !== undefined) {
+        return route.profile.value.boatSandbox;
+      }
+    }
+  }
+  return null;
 }

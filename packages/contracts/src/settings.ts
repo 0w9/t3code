@@ -1,4 +1,10 @@
 import { ReadAloudPreference } from "./readAloud.ts";
+import {
+  BoatSandboxSize,
+  BoatSandboxTtlSeconds,
+  BoatSettings,
+  DEFAULT_BOAT_SETTINGS,
+} from "./boat.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
   AuthOrchestrationOperateScope,
@@ -1820,6 +1826,8 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Boat cloud VM provisioning defaults and API key. */
+  boat: BoatSettings.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_BOAT_SETTINGS))),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -1856,6 +1864,7 @@ const SPARSE_NESTED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "cloudSpeechCredentials",
   "observability",
   "sourceControlWritingStyle",
+  "boat",
 ]);
 
 const LEGACY_PROJECT_OVERRIDE_KEYS = [
@@ -2548,6 +2557,14 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Struct({ projectId: ProjectId, name: McpServerName }),
   ),
   disabledSkills: Schema.optionalKey(DisabledSkills),
+  boat: Schema.optionalKey(
+    Schema.Struct({
+      apiKey: Schema.optionalKey(SettingsSecretValue),
+      defaultSize: Schema.optionalKey(BoatSandboxSize),
+      defaultTtlSeconds: Schema.optionalKey(BoatSandboxTtlSeconds),
+      defaultSnapshot: Schema.optionalKey(TrimmedString),
+    }),
+  ),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 

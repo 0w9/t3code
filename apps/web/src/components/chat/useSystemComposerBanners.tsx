@@ -4,7 +4,10 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type EnvironmentId } from "@t3tools/contracts";
-import { type EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
+import {
+  boatSandboxOfEntry,
+  type EnvironmentConnectionPresentation,
+} from "@t3tools/client-runtime/connection";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -12,7 +15,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { WifiOffIcon } from "lucide-react";
+import { PlayIcon, SailboatIcon, ScrollTextIcon, WifiOffIcon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
 import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
@@ -21,6 +24,7 @@ import {
   useEnvironmentDisconnectDelay,
   useEnvironmentStateHeldFor,
 } from "../../hooks/useEnvironmentDisconnectDelay";
+import { boatEnvironment, useBoatManagerEnvironmentId } from "../../state/boat";
 import { serverEnvironment } from "../../state/server";
 import { type EnvironmentPresentation } from "../../state/environments";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
@@ -79,6 +83,44 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
   const setEnvironmentEnabled = useAtomCommand(environmentCatalog.setEnabled, {
     reportFailure: false,
   });
+  const resumeBoatSandbox = useAtomCommand(boatEnvironment.resumeSandbox, { reportFailure: false });
+  const fallbackBoatManagerId = useBoatManagerEnvironmentId();
+  const activeBoatSandbox = activeEnvironment ? boatSandboxOfEntry(activeEnvironment.entry) : null;
+  const activeBoatManagerId = activeBoatSandbox?.managerEnvironmentId ?? fallbackBoatManagerId;
+  const [resumingBoatVm, setResumingBoatVm] = useState(false);
+  const handleResumeBoatEnvironment = async (environmentId: EnvironmentId) => {
+    if (!activeBoatSandbox || !activeBoatManagerId || resumingBoatVm) return;
+    setResumingBoatVm(true);
+    const result = await resumeBoatSandbox({
+      environmentId: activeBoatManagerId,
+      input: { sandboxId: activeBoatSandbox.sandboxId },
+    });
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not resume Boat VM`,
+            description: thrownErrorMessage(error, messages) ?? gt`Failed to resume Boat VM.`,
+          }),
+        );
+      }
+      setResumingBoatVm(false);
+      return;
+    }
+    if (activeEnvironment?.entry.enabled === false) {
+      await setEnvironmentEnabled({ environmentId, enabled: true });
+    }
+    void retryEnvironment(environmentId);
+    toastManager.add({
+      type: "success",
+      title: gt`Boat VM resumed`,
+      description: gt`Reconnecting to ${{ sandboxId: activeBoatSandbox.sandboxId }}.`,
+    });
+    setResumingBoatVm(false);
+  };
+  const handleResumeBoatEnvironmentStable = useStableCallback(handleResumeBoatEnvironment);
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
   const activeReconnectingEnvironmentId =
     activeEnvironmentConnectionPhase === "connecting" ||
@@ -203,7 +245,45 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       activeEnvironmentUnavailableState !== null &&
       unavailableConnection !== null &&
       !suppressUnavailableBanner;
-    if (showUnavailableBanner) {
+    if (showUnavailableBanner && activeBoatSandbox !== null) {
+      items.push({
+        id: `boat-vm-stopped:${activeEnvironmentUnavailableState.environmentId}`,
+        variant: "default",
+        group: "environment",
+        icon: <SailboatIcon />,
+        title: gt`Boat VM is stopped (no billing)`,
+        description: gt`Chat history is read-only while ${{ sandboxId: activeBoatSandbox.sandboxId }} is stopped. Resume the VM to continue working.`,
+        actions: (
+          <>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() =>
+                void navigate({ to: "/boat", search: { sandbox: activeBoatSandbox.sandboxId } })
+              }
+            >
+              <ScrollTextIcon className="size-3.5" />
+              <T>View logs</T>
+            </Button>
+            {activeBoatManagerId ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={resumingBoatVm}
+                onClick={() =>
+                  void handleResumeBoatEnvironmentStable(
+                    activeEnvironmentUnavailableState.environmentId,
+                  )
+                }
+              >
+                <PlayIcon className="size-3.5" />
+                {resumingBoatVm ? gt`Resuming…` : gt`Resume VM`}
+              </Button>
+            ) : null}
+          </>
+        ),
+      });
+    } else if (showUnavailableBanner) {
       items.push({
         id: `environment-unavailable:${activeEnvironmentUnavailableState.environmentId}`,
         variant: unavailableConnection.phase === "error" ? "error" : "warning",

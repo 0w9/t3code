@@ -155,6 +155,7 @@ import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { SidebarBoatVmBadge } from "../boat/BoatVmStatusBadge";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   SidebarThreadHostPressureIcon,
@@ -1721,8 +1722,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "time":
         return (
           // Inline, the status shrinks last rather than spilling, and its icon matches the line's text.
-          <span className="min-w-0 shrink-[0.01] truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5">
-            {statusNode ?? activityTime}
+          <span className="inline-flex min-w-0 shrink-[0.01] items-center gap-1.5 truncate text-secondary-label text-xs tabular-nums [&_svg]:size-3.5">
+            <SidebarBoatVmBadge environmentId={thread.environmentId} />
+            <span className="truncate">{statusNode ?? activityTime}</span>
           </span>
         );
       case "title":
