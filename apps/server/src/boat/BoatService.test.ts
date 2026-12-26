@@ -64,6 +64,26 @@ function createTestEnv(options: {
         hostedPorts: [{ port: 3773, url: "https://bx-test1234-3773.on.boat.dev/" }],
       });
     }
+    if (method === "POST" && url.endsWith("/prompt")) {
+      return json({
+        ok: true,
+        type: "prompt.queued",
+        id: "bx_test1234",
+        promptId: "pr_123",
+        status: "queued",
+        provider: String(body?.provider ?? "claude-code"),
+        promptRun: {
+          id: "pr_123",
+          promptId: "pr_123",
+          sandboxId: "bx_test1234",
+          status: "queued",
+          done: false,
+        },
+      });
+    }
+    if (method === "POST" && url.endsWith("/saved-snapshots")) {
+      return json({ ok: true, type: "saved_snapshot.saving", name: String(body?.name ?? "base") });
+    }
     if (method === "GET" && url.includes("/sandboxes?")) {
       return json({
         ok: true,
@@ -74,6 +94,12 @@ function createTestEnv(options: {
             ttlSeconds: 3600,
             archiveAfter: "2026-01-01T01:00:00.000Z",
             cost: { since: "2026-01-01T00:00:00.000Z", seconds: 120, dollars: 0.05 },
+            labels: {
+              source: "t3code",
+              parentThreadId: "thread-orch-1",
+              role: "Backend API",
+              agent: "claude-code",
+            },
           },
         ],
       });
@@ -291,6 +317,36 @@ describe("BoatService", () => {
       assert.strictEqual(result.sandboxes[0]?.id, "bx_test1234");
       assert.strictEqual(result.sandboxes[0]?.costDollars, 0.05);
       assert.strictEqual(result.sandboxes[0]?.archiveAfter, "2026-01-01T01:00:00.000Z");
+      assert.strictEqual(result.sandboxes[0]?.parentThreadId, "thread-orch-1");
+      assert.strictEqual(result.sandboxes[0]?.role, "Backend API");
+      assert.strictEqual(result.sandboxes[0]?.agentLabel, "claude-code");
+    }).pipe(Effect.provide(env.layer));
+  });
+
+  it.effect("spawns a labeled sub-VM with an initial prompt and saves snapshots", () => {
+    const env = createTestEnv({ settingsApiKey: "boat_settings_secret" });
+    return Effect.gen(function* () {
+      const boat = yield* BoatService;
+      const spawned = yield* boat.spawnSubVm({
+        idempotencyKey: "sub-1",
+        parentThreadId: "thread-orch-1",
+        role: "Backend API",
+        prompt: "Build the auth routes",
+        provider: "claude-code",
+      });
+      assert.strictEqual(spawned.sandboxId, "bx_test1234");
+      assert.strictEqual(spawned.promptId, "pr_123");
+      const createReq = env.requests.find(
+        (r) => r.method === "POST" && r.url.endsWith("/sandboxes"),
+      );
+      assert.deepStrictEqual(createReq?.body?.labels, {
+        source: "t3code",
+        parentThreadId: "thread-orch-1",
+        role: "Backend API",
+        agent: "claude-code",
+      });
+      const snap = yield* boat.saveSnapshot({ sandboxId: "bx_test1234", name: "hiddenkeys-base" });
+      assert.strictEqual(snap.name, "hiddenkeys-base");
     }).pipe(Effect.provide(env.layer));
   });
 

@@ -14,6 +14,7 @@ import { type BoatSandboxSummary, type EnvironmentId } from "@t3tools/contracts"
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
+  BotIcon,
   MessageSquareIcon,
   PlayIcon,
   PlusIcon,
@@ -53,6 +54,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 
 export interface BoatDashboardSearch {
   readonly sandbox?: string | undefined;
+  readonly parent?: string | undefined;
 }
 
 function phaseBadgeVariant(
@@ -128,7 +130,10 @@ export function BoatDashboardPage() {
 
   const [pendingActionKey, setPendingActionKey] = useState<string | null>(null);
 
-  const sandboxes = sandboxesQuery.data?.sandboxes ?? [];
+  const allSandboxes = sandboxesQuery.data?.sandboxes ?? [];
+  const sandboxes = search.parent
+    ? allSandboxes.filter((s) => s.parentThreadId === search.parent)
+    : allSandboxes;
   const selectedSandboxId =
     (search.sandbox && sandboxes.some((s) => s.id === search.sandbox) ? search.sandbox : null) ??
     sandboxes[0]?.id ??
@@ -149,7 +154,11 @@ export function BoatDashboardPage() {
   ).length;
 
   const selectSandbox = (sandboxId: string) => {
-    void navigate({ to: "/boat", search: { sandbox: sandboxId }, replace: true });
+    void navigate({
+      to: "/boat",
+      search: { sandbox: sandboxId, ...(search.parent ? { parent: search.parent } : {}) },
+      replace: true,
+    });
   };
 
   const runSandboxAction = async (
@@ -244,6 +253,15 @@ export function BoatDashboardPage() {
                 </T>
               </Badge>
             ) : null}
+            {search.parent ? (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => void navigate({ to: "/boat", search: {}, replace: true })}
+              >
+                <T>Show all VMs</T>
+              </Button>
+            ) : null}
           </WorkspaceBreadcrumbItem>
         </WorkspaceBreadcrumb>
         <div className="ml-auto flex items-center gap-1.5">
@@ -336,7 +354,9 @@ export function BoatDashboardPage() {
                               className={cn("size-2 shrink-0 rounded-full", phaseDotClass(phase))}
                             />
                             <span className="truncate text-xs font-medium text-foreground">
-                              {sandbox.name || sandbox.id}
+                              {sandbox.role
+                                ? `${sandbox.role} · ${sandbox.name || sandbox.id}`
+                                : sandbox.name || sandbox.id}
                             </span>
                           </div>
                           <div className="mt-0.5 font-mono text-2xs text-muted-foreground">
@@ -344,6 +364,12 @@ export function BoatDashboardPage() {
                             {sandbox.size ? ` · ${sandbox.size}` : ""}
                             {cost ? ` · ${cost}` : ""}
                           </div>
+                          {sandbox.agentLabel ? (
+                            <div className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
+                              <BotIcon className="size-3 shrink-0" />
+                              <span className="truncate">{sandbox.agentLabel}</span>
+                            </div>
+                          ) : null}
                         </div>
                         <Badge variant={phaseBadgeVariant(phase)} size="sm">
                           {remaining ? `${sandbox.state} · ${remaining}` : sandbox.state}

@@ -1,6 +1,7 @@
 import {
   BoatApi,
   Configuration,
+  type PromptRequestProviderEnum,
   ResponseError,
   instanceOfCommandResponse,
   waitUntilReady,
@@ -201,6 +202,57 @@ function summarizeEvent(event: {
   };
 }
 
+export interface BoatSpawnSubVmInput {
+  readonly idempotencyKey: string;
+  readonly name?: string;
+  readonly size?: BoatSandboxSize;
+  readonly ttlSeconds?: number | null;
+  readonly snapshot?: string;
+  readonly gitRemoteUrl?: string;
+  readonly gitBranch?: string;
+  readonly parentThreadId?: string;
+  readonly role?: string;
+  readonly prompt?: string;
+  readonly provider?: PromptRequestProviderEnum;
+  readonly model?: string;
+}
+
+export interface BoatSpawnSubVmResult {
+  readonly sandboxId: string;
+  readonly name: string;
+  readonly state: string;
+  readonly size: BoatSandboxSize;
+  readonly workspaceRoot: string;
+  readonly repoCloned: boolean;
+  readonly cloneWarning?: string;
+  readonly promptId?: string;
+  readonly provider?: string;
+}
+
+export interface BoatRunCommandResult {
+  readonly success: boolean;
+  readonly exitCode: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly timedOut: boolean;
+}
+
+export interface BoatPromptSandboxResult {
+  readonly sandboxId: string;
+  readonly promptId: string;
+  readonly status: string;
+  readonly provider: string;
+  readonly model?: string | null;
+  readonly conversationId?: string | null;
+}
+
+export interface BoatPromptStatusResult {
+  readonly sandboxId: string;
+  readonly promptId: string;
+  readonly status: string;
+  readonly done: boolean;
+}
+
 export class BoatService extends Context.Service<
   BoatService,
   {
@@ -208,6 +260,30 @@ export class BoatService extends Context.Service<
     readonly provision: (
       input: BoatProvisionInput,
     ) => Stream.Stream<BoatProvisionStreamEvent, BoatError>;
+    readonly spawnSubVm: (
+      input: BoatSpawnSubVmInput,
+    ) => Effect.Effect<BoatSpawnSubVmResult, BoatError>;
+    readonly runCommand: (input: {
+      readonly sandboxId: string;
+      readonly command: string;
+      readonly cwd?: string;
+      readonly timeoutSeconds?: number;
+    }) => Effect.Effect<BoatRunCommandResult, BoatError>;
+    readonly promptSandbox: (input: {
+      readonly sandboxId: string;
+      readonly prompt: string;
+      readonly provider?: PromptRequestProviderEnum;
+      readonly model?: string;
+      readonly conversationId?: string;
+    }) => Effect.Effect<BoatPromptSandboxResult, BoatError>;
+    readonly getPromptStatus: (input: {
+      readonly sandboxId: string;
+      readonly promptId: string;
+    }) => Effect.Effect<BoatPromptStatusResult, BoatError>;
+    readonly saveSnapshot: (input: {
+      readonly sandboxId: string;
+      readonly name: string;
+    }) => Effect.Effect<{ readonly sandboxId: string; readonly name: string }, BoatError>;
     readonly listSandboxes: () => Effect.Effect<BoatSandboxListResult, BoatError>;
     readonly getSandboxLogs: (
       input: BoatSandboxIdInput,
@@ -418,7 +494,13 @@ const make = Effect.fn("BoatService.make")(function* (fetchApi?: typeof fetch) {
           ttlSeconds,
           name: sandboxName,
           ...(snapshot ? { from: snapshot } : {}),
-          labels: { source: "t3code" },
+          labels: {
+            source: "t3code",
+            ...(input.parentThreadId?.trim()
+              ? { parentThreadId: input.parentThreadId.trim() }
+              : {}),
+            ...(input.role?.trim() ? { role: input.role.trim() } : {}),
+          },
           hostedPorts: [
             { port: BOAT_T3_HOST_PORT, _public: true, localhost: false, title: "T3 Code" },
           ],
@@ -560,6 +642,10 @@ const make = Effect.fn("BoatService.make")(function* (fetchApi?: typeof fetch) {
     const response = yield* callBoat("list Boat VMs", () => api.sandboxes({ limit: 100 }));
     const sandboxes: Array<BoatSandboxSummary> = response.sandboxes.map((sandbox) => {
       const size = decodeBoatSize(sandbox.type);
+      const labels = sandbox.labels ?? {};
+      const parentThreadId = labels.parentThreadId?.trim() || undefined;
+      const role = labels.role?.trim() || undefined;
+      const agentLabel = labels.agent?.trim() || undefined;
       return {
         id: sandbox.id,
         name: sandbox.name,
@@ -572,9 +658,228 @@ const make = Effect.fn("BoatService.make")(function* (fetchApi?: typeof fetch) {
         ...(sandbox.cost
           ? { costDollars: sandbox.cost.dollars, costSeconds: sandbox.cost.seconds }
           : {}),
+        ...(parentThreadId ? { parentThreadId } : {}),
+        ...(role ? { role } : {}),
+        ...(agentLabel ? { agentLabel } : {}),
       };
     });
     return { sandboxes };
+  });
+
+  const spawnSubVm = Effect.fn("BoatService.spawnSubVm")(function* (
+    input: BoatSpawnSubVmInput,
+  ): Effect.fn.Return<BoatSpawnSubVmResult, BoatError> {
+    const { api, settings } = yield* resolveBoatClient();
+    const size = input.size ?? settings.defaultSize;
+    const ttlSeconds =
+      input.ttlSeconds !== undefined ? input.ttlSeconds : settings.defaultTtlSeconds;
+    const snapshot = (input.snapshot ?? settings.defaultSnapshot).trim() || undefined;
+    const gitRemoteUrl = input.gitRemoteUrl?.trim() || undefined;
+    const gitBranch = input.gitBranch?.trim() || undefined;
+    const role = input.role?.trim() || undefined;
+    const sandboxName =
+      input.name?.trim() ||
+      (role ? `boat-${role.toLowerCase().replace(/[^a-z0-9-]+/gu, "-")}` : "boat-subvm").slice(
+        0,
+        120,
+      );
+
+    const created = yield* callBoat("spawn Boat sub-VM", () =>
+      api.create({
+        idempotencyKey: input.idempotencyKey,
+        createSandboxRequest: {
+          type: size,
+          ttlSeconds,
+          name: sandboxName,
+          ...(snapshot ? { from: snapshot } : {}),
+          labels: {
+            source: "t3code",
+            ...(input.parentThreadId?.trim()
+              ? { parentThreadId: input.parentThreadId.trim() }
+              : {}),
+            ...(role ? { role } : {}),
+            ...(input.provider ? { agent: input.provider } : {}),
+          },
+        },
+      }),
+    );
+
+    const sandboxId = created.sandbox.id;
+    const readySandbox = yield* callBoat(
+      "wait for Boat sub-VM",
+      () => waitUntilReady(api, sandboxId, { intervalMs: 1_500, timeoutMs: 180_000 }),
+      sandboxId,
+    );
+
+    let workspaceRoot = BOAT_WORKSPACE_BASE_DIR;
+    let repoCloned = false;
+    let cloneWarning: string | undefined;
+    if (gitRemoteUrl) {
+      const repoDir = deriveRepoDirectoryName(gitRemoteUrl);
+      const targetDir = `${BOAT_WORKSPACE_BASE_DIR}/${repoDir}`;
+      const cloneResult = yield* callBoat(
+        "clone repository in sub-VM",
+        () =>
+          api.command({
+            sandboxId,
+            commandRequest: {
+              command: CLONE_REPO_SCRIPT,
+              timeoutSeconds: 180,
+              env: {
+                T3_BOAT_GIT_REMOTE_URL: gitRemoteUrl,
+                T3_BOAT_WORKSPACE_DIR: targetDir,
+                ...(gitBranch ? { T3_BOAT_GIT_BRANCH: gitBranch } : {}),
+              },
+            },
+          }),
+        sandboxId,
+      ).pipe(Effect.option);
+      if (
+        Option.isSome(cloneResult) &&
+        instanceOfCommandResponse(cloneResult.value) &&
+        cloneResult.value.success &&
+        (cloneResult.value.exitCode ?? 0) === 0
+      ) {
+        workspaceRoot = targetDir;
+        repoCloned = true;
+      } else {
+        cloneWarning = "Could not clone the Git repository inside the Boat sub-VM.";
+      }
+    }
+
+    let promptId: string | undefined;
+    let provider: string | undefined = input.provider;
+    if (input.prompt?.trim()) {
+      const prompted = yield* callBoat(
+        "start Boat sub-VM prompt",
+        () =>
+          api.prompt({
+            sandboxId,
+            promptRequest: {
+              prompt: input.prompt!.trim(),
+              ...(input.provider ? { provider: input.provider } : {}),
+              ...(input.model ? { model: input.model } : {}),
+            },
+          }),
+        sandboxId,
+      );
+      promptId = prompted.promptId;
+      provider = prompted.provider;
+    }
+
+    return {
+      sandboxId,
+      name: readySandbox.name?.trim() || sandboxName,
+      state: readySandbox.state,
+      size: Option.getOrElse(decodeBoatSize(readySandbox.type), () => size),
+      workspaceRoot,
+      repoCloned,
+      ...(cloneWarning ? { cloneWarning } : {}),
+      ...(promptId ? { promptId } : {}),
+      ...(provider ? { provider } : {}),
+    };
+  });
+
+  const runCommand = Effect.fn("BoatService.runCommand")(function* (input: {
+    readonly sandboxId: string;
+    readonly command: string;
+    readonly cwd?: string;
+    readonly timeoutSeconds?: number;
+  }): Effect.fn.Return<BoatRunCommandResult, BoatError> {
+    const { api } = yield* resolveBoatClient();
+    const res = yield* callBoat(
+      "run command in Boat VM",
+      () =>
+        api.command({
+          sandboxId: input.sandboxId,
+          commandRequest: {
+            command: input.command,
+            ...(input.cwd ? { cwd: input.cwd } : {}),
+            timeoutSeconds: input.timeoutSeconds ?? 180,
+          },
+        }),
+      input.sandboxId,
+    );
+    if (!instanceOfCommandResponse(res)) {
+      return yield* new BoatError({
+        operation: "run command in Boat VM",
+        category: "invalid_response",
+        sandboxId: input.sandboxId,
+      });
+    }
+    return {
+      success: res.success,
+      exitCode: res.exitCode,
+      stdout: res.stdout,
+      stderr: res.stderr,
+      timedOut: res.timedOut,
+    };
+  });
+
+  const promptSandbox = Effect.fn("BoatService.promptSandbox")(function* (input: {
+    readonly sandboxId: string;
+    readonly prompt: string;
+    readonly provider?: PromptRequestProviderEnum;
+    readonly model?: string;
+    readonly conversationId?: string;
+  }): Effect.fn.Return<BoatPromptSandboxResult, BoatError> {
+    const { api } = yield* resolveBoatClient();
+    const res = yield* callBoat(
+      "prompt Boat VM agent",
+      () =>
+        api.prompt({
+          sandboxId: input.sandboxId,
+          promptRequest: {
+            prompt: input.prompt,
+            ...(input.provider ? { provider: input.provider } : {}),
+            ...(input.model ? { model: input.model } : {}),
+            ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+          },
+        }),
+      input.sandboxId,
+    );
+    return {
+      sandboxId: input.sandboxId,
+      promptId: res.promptId,
+      status: res.status,
+      provider: res.provider,
+      ...(res.model !== undefined ? { model: res.model } : {}),
+      ...(res.conversationId !== undefined ? { conversationId: res.conversationId } : {}),
+    };
+  });
+
+  const getPromptStatus = Effect.fn("BoatService.getPromptStatus")(function* (input: {
+    readonly sandboxId: string;
+    readonly promptId: string;
+  }): Effect.fn.Return<BoatPromptStatusResult, BoatError> {
+    const { api } = yield* resolveBoatClient();
+    const res = yield* callBoat(
+      "check Boat VM prompt status",
+      () => api.promptRunStatus({ sandboxId: input.sandboxId, promptId: input.promptId }),
+      input.sandboxId,
+    );
+    return {
+      sandboxId: input.sandboxId,
+      promptId: input.promptId,
+      status: res.promptRun.status,
+      done: res.promptRun.done,
+    };
+  });
+
+  const saveSnapshot = Effect.fn("BoatService.saveSnapshot")(function* (input: {
+    readonly sandboxId: string;
+    readonly name: string;
+  }): Effect.fn.Return<{ readonly sandboxId: string; readonly name: string }, BoatError> {
+    const { api } = yield* resolveBoatClient();
+    yield* callBoat(
+      "save Boat VM snapshot",
+      () =>
+        api.saveSavedSnapshot({
+          savedSnapshotSaveRequest: { sandboxId: input.sandboxId, name: input.name },
+        }),
+      input.sandboxId,
+    );
+    return { sandboxId: input.sandboxId, name: input.name };
   });
 
   const getSandboxLogs = Effect.fn("BoatService.getSandboxLogs")(function* (
@@ -671,6 +976,11 @@ const make = Effect.fn("BoatService.make")(function* (fetchApi?: typeof fetch) {
   return BoatService.of({
     getStatus,
     provision,
+    spawnSubVm,
+    runCommand,
+    promptSandbox,
+    getPromptStatus,
+    saveSnapshot,
     listSandboxes,
     getSandboxLogs,
     stopSandbox,

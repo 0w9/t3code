@@ -53,6 +53,8 @@ export const BoatProvisionInput = Schema.Struct({
   gitRemoteUrl: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(2048))),
   gitBranch: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(256))),
   projectName: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(120))),
+  parentThreadId: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(120))),
+  role: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(80))),
 });
 export type BoatProvisionInput = typeof BoatProvisionInput.Type;
 
@@ -102,6 +104,9 @@ export const BoatSandboxSummary = Schema.Struct({
   stoppedAt: Schema.NullOr(Schema.String),
   costDollars: Schema.optionalKey(Schema.Number),
   costSeconds: Schema.optionalKey(Schema.Number),
+  parentThreadId: Schema.optionalKey(Schema.String),
+  role: Schema.optionalKey(Schema.String),
+  agentLabel: Schema.optionalKey(Schema.String),
 });
 export type BoatSandboxSummary = typeof BoatSandboxSummary.Type;
 
