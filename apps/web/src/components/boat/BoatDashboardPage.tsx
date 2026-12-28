@@ -10,7 +10,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { type BoatSandboxSummary, type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BoatSandboxSummary } from "@t3tools/contracts/boat";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {

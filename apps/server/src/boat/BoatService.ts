@@ -19,8 +19,8 @@ import {
   BoatSandboxSize,
   type BoatSandboxSummary,
   type BoatStatusResult,
-  isSecretReference,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/boat";
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { extractJsonObject, fromLenientJson } from "@t3tools/shared/schemaJson";
 import type * as Cause from "effect/Cause";
@@ -35,7 +35,8 @@ import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as ServerSettings from "../serverSettings.ts";

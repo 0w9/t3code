@@ -15,13 +15,13 @@ import {
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useEffectEvent, useState } from "react";
+import { AuthRelayWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthRelayWriteScope,
-  type EnvironmentId,
   connectReachabilityHelpUrl,
   formatConnectReachable,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import {
   boatSandboxOfEntry,
   connectionRoutes,
@@ -68,9 +68,12 @@ import {
 } from "~/versionSkew";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
+import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/access-settings";
+import { requestConfirmDialog } from "~/confirmDialog";
+import { useAccessSettingsEnvironment } from "./AccessSettingsSection";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
-import { t3ConnectMcpUrl } from "~/cloud/t3ConnectState";
+import { t3ConnectMcpUrl } from "@t3tools/client-runtime/t3-connect-state";
 import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
 import { useT3ConnectAccountPage } from "../clerk/T3ConnectAccountPages";
 import { TunnelLimitAlert, TunnelUsageMeter, TunnelUsageMeterSkeleton } from "../cloud/TunnelUsage";
@@ -84,7 +87,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { serverEnvironment } from "~/state/server";
 import { boatEnvironment } from "~/state/boat";
-import { requestConfirmDialog } from "~/confirmDialog";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import {
   OutdatedServerUpdateAction,
@@ -341,11 +343,13 @@ export function SavedBackendListRow({
       (lastDescriptor === undefined ? null : { environment: lastDescriptor }),
   );
   const routeCount = connectionRoutes(environment.entry).length;
+  const lastKnownVersion =
+    serverVersion === null ? null : gt`Last known host version ${{ version: serverVersion }}`;
   const subtitleText = [
     environmentTransportLabel(environment, connectedTarget, messages),
     // The headline below names the failure in full.
     diagnosis ? null : resumingServerUpdate ? gt`Restarting` : status.text,
-    enabled && versionMismatch ? serverVersion : null,
+    enabled && versionMismatch ? (isConnected ? serverVersion : lastKnownVersion) : null,
   ]
     .filter((value): value is string => value !== null)
     .join(" · ");
@@ -365,7 +369,7 @@ export function SavedBackendListRow({
         : gt`Switched off`
   }${
     versionMismatch
-      ? `\n${gt`Update available: ${{ serverVersion: versionMismatch.serverVersion }} → ${{ clientVersion: versionMismatch.clientVersion }}`}`
+      ? `\n${isConnected ? gt`Update available: ${{ serverVersion: versionMismatch.serverVersion }} → ${{ clientVersion: versionMismatch.clientVersion }}` : lastKnownVersion}`
       : ""
   }`;
 
@@ -472,6 +476,7 @@ export function SavedBackendListRow({
               hostLabel={environment.label}
               diagnosis={diagnosis}
               onRetry={() => void retryNow(environmentId)}
+              reloadsToRetry={environment.connection.signInMissing === true}
               onAddRoute={relayOnly ? () => onAddRoute(environment) : null}
             />
           ) : null}
@@ -860,6 +865,11 @@ function ConfiguredCloudLinkRow({
     messages,
   );
   const turnOn = useT3ConnectTurnOn(environmentId);
+  const accessSettings = useAccessSettingsEnvironment(environmentId);
+  const tunnelOffBlocked =
+    accessSettings?.connection.throughTunnel === true
+      ? (accessSettingTarget("tunnel", accessSettings)?.blocked.off ?? null)
+      : null;
   // Turning on needs relay configuration permission; turning off works from anywhere.
   const showSwitch = turnOn.kind !== "on-host" || managedTunnelActive;
   const [isUpdating, setIsUpdating] = useState(false);
@@ -929,8 +939,21 @@ function ConfiguredCloudLinkRow({
 
   const updateManagedTunnel = async (enabled: boolean) => {
     if (!readEnvironmentScope(environmentId, AuthRelayWriteScope)) return;
+    const question =
+      enabled || accessSettings === undefined
+        ? null
+        : tunnelOffQuestion([accessSettings], messages);
+    if (question !== null) {
+      const confirmed = await requestConfirmDialog(`${question.title}\n${question.message}`, {
+        variant: "destructive",
+      });
+      if (confirmed !== true) return;
+    }
     setIsUpdating(true);
-    const ok = await reconcileCloudState({ managedTunnel: enabled, publish: publishAgentActivity });
+    const ok = await reconcileCloudState(
+      { managedTunnel: enabled, publish: publishAgentActivity },
+      !enabled && accessSettings?.connection.throughTunnel === true,
+    );
     if (ok) {
       toastManager.add({
         type: "success",
@@ -1014,8 +1037,19 @@ function ConfiguredCloudLinkRow({
             ) : (
               <CloudLinkSwitch
                 checked={managedTunnelActive}
-                disabled={switchDisabled || tunnelNeedsConfigure}
-                disabledReason={disabledReason ?? (tunnelNeedsConfigure ? configureReason : null)}
+                disabled={
+                  switchDisabled ||
+                  tunnelNeedsConfigure ||
+                  (managedTunnelActive && tunnelOffBlocked !== null)
+                }
+                disabledReason={
+                  disabledReason ??
+                  (tunnelNeedsConfigure
+                    ? configureReason
+                    : managedTunnelActive && tunnelOffBlocked !== null
+                      ? messages(tunnelOffBlocked)
+                      : null)
+                }
                 onCheckedChange={(enabled) => void updateManagedTunnel(enabled)}
               />
             )

@@ -6,6 +6,7 @@ internal import Network
 internal import NitroModules
 internal import os
 internal import Security
+internal import StoreKit
 internal import UIKit
 internal import UserNotifications
 
@@ -151,6 +152,12 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     return .async { try Self.writeCacheData(path, Data(contents.utf8)) }
   }
 
+  func writeCompressedCacheFile(path: String, contents: String) throws -> any Promise<Void> {
+    return .async {
+      try Self.writeCacheData(path, (Data(contents.utf8) as NSData).compressed(using: .lzfse) as Data)
+    }
+  }
+
   func writeCacheFileBytes(path: String, contents: ArrayBuffer) throws -> any Promise<Void> {
     let data = contents.toData(copyIfNeeded: true)
     return .async { try Self.writeCacheData(path, data) }
@@ -161,6 +168,27 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     try FileManager.default.createDirectory(
       at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: url, options: .atomic)
+  }
+
+  func readDocumentFile(name: String) throws -> any Promise<String?> {
+    return .async {
+      let url = try Self.documentURL(name)
+      guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+      return try String(contentsOf: url, encoding: .utf8)
+    }
+  }
+
+  func writeDocumentFile(name: String, contents: String) throws -> any Promise<Void> {
+    return .async { try Data(contents.utf8).write(to: try Self.documentURL(name), options: .atomic) }
+  }
+
+  private static func documentURL(_ name: String) throws -> URL {
+    guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else {
+      throw RuntimeError("Invalid document name \(name)")
+    }
+    return try FileManager.default
+      .url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent(name)
   }
 
   func readCacheFileBytes(path: String) throws -> any Promise<ArrayBuffer> {
@@ -247,6 +275,22 @@ final class HybridT3Platform: HybridT3PlatformSpec {
       guard let target = URL(string: UIApplication.openSettingsURLString) else { return }
       UIApplication.shared.open(target)
     }
+  }
+
+  func requestReview() throws -> any Promise<Void> {
+    return .async { @MainActor in
+      // TestFlight shows the sheet but cannot submit a rating from it.
+      guard Bundle.main.appStoreReceiptURL?.lastPathComponent != "sandboxReceipt",
+        let scene = UIApplication.shared.connectedScenes
+          .compactMap({ $0 as? UIWindowScene })
+          .first(where: { $0.activationState == .foregroundActive })
+      else { return }
+      AppStore.requestReview(in: scene)
+    }
+  }
+
+  func readPlayStoreUpdate() throws -> any Promise<Double?> {
+    return .async { nil }
   }
 
   func pastedText() throws -> any Promise<String?> {

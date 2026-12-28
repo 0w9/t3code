@@ -1,8 +1,6 @@
-import {
-  BoatSandboxSize,
-  DesktopSshEnvironmentTargetSchema,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { BoatSandboxSize } from "@t3tools/contracts/boat";
+import { DesktopSshEnvironmentTargetSchema } from "@t3tools/contracts/ipc";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

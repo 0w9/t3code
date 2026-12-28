@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { boatSandboxOfEntry, type BoatSandboxBinding } from "@t3tools/client-runtime/connection";
 import { createBoatEnvironment } from "@t3tools/client-runtime/state/boat";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";

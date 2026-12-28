@@ -4,13 +4,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type BoatProvisionStage,
-  DEFAULT_BOAT_SANDBOX_SIZE,
-  type EnvironmentId,
-  ProjectId,
-  isSecretReference,
-} from "@t3tools/contracts";
+import { type EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type BoatProvisionStage, DEFAULT_BOAT_SANDBOX_SIZE } from "@t3tools/contracts/boat";
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { useEffect, useRef } from "react";

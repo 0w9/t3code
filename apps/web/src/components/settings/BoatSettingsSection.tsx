@@ -1,13 +1,15 @@
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthSettingsWriteScope,
   BOAT_SANDBOX_SIZES,
   type BoatSandboxSize,
   DEFAULT_BOAT_SANDBOX_SIZE,
   DEFAULT_BOAT_SANDBOX_TTL_SECONDS,
-  type EnvironmentId,
-  type SettingsSecretValue,
+} from "@t3tools/contracts/boat";
+import {
   isSecretReference,
-} from "@t3tools/contracts";
+  type SettingsSecretValue,
+} from "@t3tools/contracts/settingsSecretValue";
 import { useGT, useMessages } from "gt-react";
 
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";

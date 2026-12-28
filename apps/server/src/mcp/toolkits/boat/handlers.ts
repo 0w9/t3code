@@ -1,4 +1,5 @@
-import { type BoatError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import type { BoatError } from "@t3tools/contracts/boat";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";
