@@ -79,7 +79,6 @@ import {
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
-  SailboatIcon,
   SettingsIcon,
   MonitorIcon,
   PinIcon,
@@ -91,6 +90,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
+import { BoatIcon } from "./boat/BoatIcon";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -2125,7 +2125,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:start-boat-vm-thread",
       searchTerms: ["boat", "vm", "sandbox", "cloud", "remote", "linux", "new thread"],
       title: gt`Start thread on Boat VM`,
-      icon: <SailboatIcon className={ITEM_ICON_CLASS} />,
+      icon: <BoatIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         startBoatThread();
       },
@@ -2135,7 +2135,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:boat-vm-dashboard",
       searchTerms: ["boat", "vm", "dashboard", "logs", "sandbox", "stop", "resume"],
       title: gt`Open Boat VMs dashboard`,
-      icon: <SailboatIcon className={ITEM_ICON_CLASS} />,
+      icon: <BoatIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/boat" });
       },

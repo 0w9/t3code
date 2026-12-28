@@ -15,7 +15,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { PlayIcon, SailboatIcon, ScrollTextIcon, WifiOffIcon } from "lucide-react";
+import { PlayIcon, ScrollTextIcon, WifiOffIcon } from "lucide-react";
+import { BoatIcon } from "../boat/BoatIcon";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { environmentCatalog } from "../../connection/catalog";
 import { ConnectionDiagnosisHeadline } from "../settings/ConnectionDiagnosisDetails";
@@ -250,7 +251,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
         id: `boat-vm-stopped:${activeEnvironmentUnavailableState.environmentId}`,
         variant: "default",
         group: "environment",
-        icon: <SailboatIcon />,
+        icon: <BoatIcon />,
         title: gt`Boat VM is stopped (no billing)`,
         description: gt`Chat history is read-only while ${{ sandboxId: activeBoatSandbox.sandboxId }} is stopped. Resume the VM to continue working.`,
         actions: (

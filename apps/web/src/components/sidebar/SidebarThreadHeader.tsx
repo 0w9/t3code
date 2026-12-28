@@ -1,5 +1,6 @@
 import { useGT } from "gt-react";
-import { SailboatIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { BoatIcon } from "../boat/BoatIcon";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -102,7 +103,7 @@ export function SidebarThreadHeader({
             tooltip={gt`Start thread on Boat VM`}
             onClick={onStartBoatThread}
           >
-            <SailboatIcon />
+            <BoatIcon />
           </SidebarHeaderIconButton>
         ) : null}
         <SidebarHeaderIconButton

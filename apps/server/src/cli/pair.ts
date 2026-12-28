@@ -271,6 +271,7 @@ interface DiscoveredPairTarget {
 
 const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
   explicitBaseDir: string | undefined,
+  devOnly: boolean,
 ) {
   const bases: Array<string> = [];
   let inLinkedWorktree = false;
@@ -293,8 +294,9 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
   }
 
   const checkedStatePaths: Array<string> = [];
+  const variants: ReadonlyArray<PairStateVariant> = devOnly ? ["dev"] : ["userdata", "dev"];
   for (const baseDir of new Set(bases)) {
-    for (const variant of ["userdata", "dev"] as const) {
+    for (const variant of variants) {
       const derivedPaths = yield* ServerConfig.deriveServerPaths(
         baseDir,
         variant === "dev" ? DEV_VARIANT_PLACEHOLDER_URL : undefined,
@@ -522,6 +524,11 @@ const tailscaleFlag = Flag.Boolean("tailscale").pipe(
   Flag.withDefault(false),
 );
 
+const devFlag = Flag.Boolean("dev").pipe(
+  Flag.withDescription("Target only the dev state directory (~/.t3/dev), skipping userdata."),
+  Flag.withDefault(false),
+);
+
 const tailscaleServePortFlag = Flag.Int("tailscale-serve-port").pipe(
   Flag.withSchema(PortSchema),
   Flag.withDescription("HTTPS port for Tailscale Serve when --tailscale is enabled."),
@@ -530,6 +537,7 @@ const tailscaleServePortFlag = Flag.Int("tailscale-serve-port").pipe(
 
 export const pairCommand = Command.make("pair", {
   baseDir: baseDirFlag,
+  dev: devFlag,
   scopes: authScopesFlag(AuthStandardClientScopes),
   ttl: ttlFlag,
   label: labelFlag,
@@ -545,7 +553,7 @@ export const pairCommand = Command.make("pair", {
       const logLevel = Option.getOrElse(cliLogLevel, () => "Warn" as const);
 
       const explicitBaseDir = Option.getOrUndefined(flags.baseDir);
-      const target = yield* discoverPairTarget(explicitBaseDir);
+      const target = yield* discoverPairTarget(explicitBaseDir, flags.dev);
       // Each protocol keeps auth in its own database, so a token minted here
       // for another protocol's server would never be accepted by it. Refuse
       // before any local layer opens (and migrates) that database.

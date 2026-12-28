@@ -19,7 +19,6 @@ import {
   PlayIcon,
   PlusIcon,
   RefreshCwIcon,
-  SailboatIcon,
   ScrollTextIcon,
   SettingsIcon,
   SquareIcon,
@@ -43,6 +42,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { SidebarInset } from "../ui/sidebar";
+import { BoatIcon } from "./BoatIcon";
 import { Spinner } from "../ui/spinner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
@@ -242,7 +242,7 @@ export function BoatDashboardPage() {
       <WorkspacePageHeader>
         <WorkspaceBreadcrumb ariaLabel={gt`Boat VMs`}>
           <WorkspaceBreadcrumbItem>
-            <SailboatIcon className="size-4 text-muted-foreground" />
+            <BoatIcon className="size-4 text-muted-foreground" />
             <WorkspaceBreadcrumbText>
               <T>Boat VMs</T>
             </WorkspaceBreadcrumbText>
@@ -318,7 +318,7 @@ export function BoatDashboardPage() {
                     <T>No Boat VMs found on this account yet.</T>
                   </p>
                   <Button size="xs" variant="outline" onClick={() => startBoatThread()}>
-                    <SailboatIcon className="size-3.5" />
+                    <BoatIcon className="size-3.5" />
                     <T>Start thread on Boat VM</T>
                   </Button>
                 </div>

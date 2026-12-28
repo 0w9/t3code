@@ -12,7 +12,7 @@ import {
 import { type BoatSandboxSummary, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, PlayIcon, SailboatIcon, ScrollTextIcon, SquareIcon } from "lucide-react";
+import { ChevronDownIcon, PlayIcon, ScrollTextIcon, SquareIcon } from "lucide-react";
 import { useState } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
@@ -28,6 +28,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { BoatIcon } from "./BoatIcon";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
 function phaseDotClass(phase: BoatSandboxLifecyclePhase): string {
@@ -129,7 +130,7 @@ function SidebarBoatVmBadgeInner({ binding }: { readonly binding: BoatSandboxBin
       label={tooltipLabel}
     >
       <span className={cn("size-1.5 shrink-0 rounded-full", phaseDotClass(phase))} />
-      <SailboatIcon aria-hidden className="size-2.5 shrink-0" />
+      <BoatIcon aria-hidden className="size-2.5 shrink-0" />
       {remaining ? <span>{remaining}</span> : phase === "stopped" ? <span>{gt`off`}</span> : null}
     </SharedTooltipTrigger>
   );
@@ -244,7 +245,7 @@ function ChatHeaderBoatVmControlInner({
       >
         <span className="inline-flex items-center gap-1.5 text-xs tabular-nums">
           <span className={cn("size-1.5 shrink-0 rounded-full", phaseDotClass(phase))} />
-          <SailboatIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <BoatIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span>{statusText}</span>
           <ChevronDownIcon className="size-3 text-muted-foreground" />
         </span>

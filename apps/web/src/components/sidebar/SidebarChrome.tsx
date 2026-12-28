@@ -1,10 +1,5 @@
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ChartNoAxesColumnIcon,
-  SailboatIcon,
-  SettingsIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import { BoatIcon } from "../boat/BoatIcon";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -338,7 +333,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           ) : null}
           {boatSandboxesSupported ? (
             <SidebarUtilityItem
-              icon={<SailboatIcon />}
+              icon={<BoatIcon />}
               label={gt`Boat VMs`}
               onClick={handleBoatDashboardClick}
             />
